@@ -40,7 +40,7 @@ inline const char *const kEnvLfo[] = {"Gated", "LFO 1", "Gated LFO 1", nullptr};
 inline const char *const kRampTrig[] = {"Single", "Multi", "Ext Single", "Ext Gated", nullptr};
 inline const char *const kSource[] = {"Off", "ENV 1", "ENV 2", "ENV 3", "LFO 1", "LFO 2", "Vibrato", "Ramp 1", "Ramp 2",
                                       "Keyboard", "Portamento", "Tracking", "Kbd Gate", "Velocity", "Rel Velocity",
-                                      "Pressure", "Pedal 1", "Pedal 2", "Lever 1", "Lever 2", "Lever 3", nullptr};
+                                      "Pressure (Aftertouch)", "Pedal 1", "Pedal 2", "Lever 1 (Bend)", "Lever 2 (Mod Wheel)", "Lever 3", nullptr};
 inline const char *const kDest[] = {"Off", "DCO 1 Freq", "DCO 1 PW", "DCO 1 Shape", "DCO 2 Freq", "DCO 2 PW", "DCO 2 Shape",
                                     "Mix", "VCF FM", "VCF Freq", "VCF Res", "VCA 1", "VCA 2", "ENV 1 Delay", "ENV 1 Attack",
                                     "ENV 1 Decay", "ENV 1 Release", "ENV 1 Amp", "ENV 2 Delay", "ENV 2 Attack", "ENV 2 Decay",
