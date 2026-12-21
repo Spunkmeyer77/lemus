@@ -14,20 +14,28 @@ juce_add_binary_data(lemus_matrix1000_fonts HEADER_NAME Matrix1000Fonts.h NAMESP
   ${LEMUS_FONTS_DIR}/IBMPlexMono-SemiBold.ttf
   ${MATRIX1000_DIR}/fonts/LiberationSans-Bold.ttf
 )
-juce_add_binary_data(lemus_matrix1000_panel HEADER_NAME Matrix1000Panel.h NAMESPACE Matrix1000Panel SOURCES ${MATRIX1000_DIR}/docs/panel.json)
+juce_add_binary_data(lemus_matrix1000_panel HEADER_NAME Matrix1000Panel.h NAMESPACE Matrix1000Panel SOURCES ${MATRIX1000_DIR}/docs/panel.json
+  ${MATRIX1000_DIR}/brand/tl_icon_yellow.svg ${MATRIX1000_DIR}/brand/tl_wordmark_yellow.svg)
 
 set(MATRIX1000_PLUGIN_SOURCES
   ${MATRIX1000_DIR}/plugin/PluginProcessor.cpp
   ${MATRIX1000_DIR}/plugin/PluginEditor.cpp
   ${MATRIX1000_DIR}/plugin/HardwareView.cpp
   ${MATRIX1000_DIR}/plugin/Fonts.cpp
+  ${MATRIX1000_DIR}/plugin/EditorPanel.cpp
 )
 set(MATRIX1000_PLUGIN_INCLUDES ${MATRIX1000_DIR}/plugin ${LEMUS_ROOT_DIR} ${LEMUS_MACHINES_DIR})
 set_source_files_properties(${MATRIX1000_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${MATRIX1000_PLUGIN_INCLUDES}")
 
 lemus_machine(matrix1000 instrument)
-lemus_plugin(matrix1000 NAME "ob-poly-1000" CODE O100 VERSION 0.1.3 STAGE beta STANDALONE MIDI_OUT
-  DESCRIPTION "Emulation of the Oberheim Matrix-1000. Not affiliated with Oberheim.")
+# Transistor Labs fork: Matrix Editor, the ob-poly-1000 engine with a full editor. Its own company,
+# manufacturer code, bundle ID and plugin code, so it installs beside Lemus's ob-poly-1000.
+lemus_plugin(matrix1000 NAME "Matrix Editor" CODE Mxed VERSION 1.0.0 STANDALONE MIDI_OUT
+  COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.matrixeditor"
+  DESCRIPTION "Oberheim Matrix-1000 emulation (Lemus ob-poly-1000 engine) with a full parameter editor. Not affiliated with Oberheim.")
+# The editor panel shows the plugin's version (the same in the plugin and the tools).
+set_property(SOURCE ${MATRIX1000_DIR}/plugin/EditorPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  MATRIX_EDITOR_VERSION="${LEMUS_PLUGIN_matrix1000_VERSION}")
 function(lemus_add_matrix1000 target)
   target_sources(${target} PRIVATE ${MATRIX1000_DIR}/matrix1000.cpp ${MATRIX1000_PLUGIN_SOURCES})
   target_link_libraries(${target} PRIVATE lemus_matrix1000core lemus_matrix1000_fonts lemus_matrix1000_panel)

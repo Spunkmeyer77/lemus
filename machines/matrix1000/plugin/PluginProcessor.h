@@ -11,6 +11,7 @@
 #include "matrix1000/core/machine.h"
 
 #include "host/Artwork.h"
+#include "EditParams.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -20,7 +21,8 @@
 #include <thread>
 #include <vector>
 
-class Matrix1000Processor : public juce::AudioProcessor, public lemus::ArtworkUser {
+class Matrix1000Processor : public juce::AudioProcessor, public lemus::ArtworkUser,
+                            private juce::AudioProcessorValueTreeState::Listener, private juce::Timer {
 public:
 	// os: OS v1.11 (U804, 32 KB); patches: the patch ROM (U803, 64 KB); banks: the factory patches
 	// 000-199 as a SysEx file of single patches, or null: a new unit then has them in its memory
@@ -60,6 +62,12 @@ public:
 	static constexpr int kModelVersion = 1;
 	int modelVersion() const { return m_modelVersion; }
 	juce::AudioProcessorValueTreeState &params() { return m_params; }
+
+	// Matrix Editor: read the patch in the edit buffer back into the knobs now (also done on its own
+	// after a patch change and every so often while nothing is being edited).
+	void readPatch();
+	// Whether the knobs show the firmware's edit buffer (a dump has arrived since the last patch change).
+	bool patchKnown() const { return m_patchKnown.load(); }
 	bool romsLoaded() const { return m_romOk; }
 
 	// Panel -> machine, queued for the audio thread (matrix1000::Board::Key order).
@@ -90,6 +98,11 @@ public:
 
 private:
 	static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+	void parameterChanged(const juce::String &id, float value) override;
+	void timerCallback() override;
+	void queueSysEx(std::initializer_list<uint8_t> bytes);
+	void sendMatrixSlot(int slot);
+	bool takeDump(const std::vector<uint8_t> &msg); // true: an edit-buffer dump we asked for
 	// held: the panel keys down (bit per matrix1000::Board::Key). With none, the firmware is run past
 	// its power-on (the version shown, then the patch) before the machine is handed over; with keys
 	// held they are down from the reset and the power-on runs live, as the firmware's power-up
@@ -124,6 +137,16 @@ private:
 	std::vector<KeyEvent> m_queue;
 	std::atomic<uint32_t> m_keysDown{0}; // the panel keys held, kept while the unit is off
 	std::vector<uint8_t> m_midiOutBytes;
+
+	// Matrix Editor
+	std::vector<uint8_t> m_editBytes;          // SysEx for the firmware, under m_queueLock
+	juce::SpinLock m_dumpLock;
+	std::array<uint8_t, 134> m_dump{};         // the last edit-buffer dump, under m_dumpLock
+	std::atomic<bool> m_dumpReady{false}, m_patchKnown{false};
+	std::atomic<int> m_awaitingDump{0};        // requests in flight
+	std::atomic<juce::uint32> m_lastEditMs{0};
+	std::atomic<bool> m_programChanged{false};
+	bool m_syncing = false;                    // message thread: knobs set from a dump, nothing sent
 
 	mutable juce::SpinLock m_displayLock;
 	Display m_display;

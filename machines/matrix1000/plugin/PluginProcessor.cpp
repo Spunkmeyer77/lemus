@@ -43,7 +43,142 @@ juce::AudioProcessorValueTreeState::ParameterLayout Matrix1000Processor::layout(
 	const auto attrs = juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(v, 2); });
 	l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("volume", 1), "Volume", juce::NormalisableRange<float>(0.0f, 10.0f),
 	                                                  8.0f, attrs));
+	using namespace matrix1000::edit;
+	auto choices = [](const char *const *c) {
+		juce::StringArray a;
+		for (; *c != nullptr; ++c)
+			a.add(*c);
+		return a;
+	};
+	for (const auto &p : kParams) {
+		if (p.choices != nullptr)
+			l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(p.id, 1), p.name, choices(p.choices), 0));
+		else
+			l.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID(p.id, 1), p.name, p.min, p.max, p.min < 0 ? 0 : p.min));
+	}
+	for (int i = 1; i <= kMatrixSlots; ++i) {
+		const auto n = juce::String(i);
+		l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("mod" + n + "_src", 1), "Mod " + n + " Source", choices(kSource), 0));
+		l.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID("mod" + n + "_amt", 1), "Mod " + n + " Amount", -63, 63, 0));
+		l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("mod" + n + "_dst", 1), "Mod " + n + " Destination", choices(kDest), 0));
+	}
 	return l;
+}
+
+// ---- Matrix Editor -------------------------------------------------------------------------------
+
+namespace {
+juce::uint32 nowMs() { return juce::Time::getMillisecondCounter(); }
+} // namespace
+
+void Matrix1000Processor::queueSysEx(std::initializer_list<uint8_t> bytes)
+{
+	const juce::SpinLock::ScopedLockType l(m_queueLock);
+	m_editBytes.insert(m_editBytes.end(), bytes.begin(), bytes.end());
+}
+
+void Matrix1000Processor::sendMatrixSlot(int slot)
+{
+	const auto n = juce::String(slot + 1);
+	const int src = int(m_params.getRawParameterValue("mod" + n + "_src")->load());
+	const int amt = int(m_params.getRawParameterValue("mod" + n + "_amt")->load());
+	const int dst = int(m_params.getRawParameterValue("mod" + n + "_dst")->load());
+	queueSysEx({0xf0, 0x10, 0x06, 0x0b, uint8_t(slot), uint8_t(src), matrix1000::edit::to7(amt), uint8_t(dst), 0xf7});
+}
+
+void Matrix1000Processor::parameterChanged(const juce::String &id, float value)
+{
+	if (m_syncing && juce::MessageManager::existsAndIsCurrentThread())
+		return; // set from the firmware's own dump: nothing to send back
+	using namespace matrix1000::edit;
+	m_lastEditMs = nowMs();
+	if (id.startsWith("mod")) {
+		sendMatrixSlot(id.fromFirstOccurrenceOf("mod", false, false).getIntValue() - 1);
+		return;
+	}
+	for (const auto &p : kParams)
+		if (id == p.id) {
+			const int v = juce::jlimit(p.min, p.max, juce::roundToInt(value));
+			queueSysEx({0xf0, 0x10, 0x06, 0x06, uint8_t(p.number), to7(v), 0xf7});
+			return;
+		}
+}
+
+void Matrix1000Processor::readPatch()
+{
+	m_awaitingDump.fetch_add(1);
+	queueSysEx({0xf0, 0x10, 0x06, 0x04, 0x04, 0x00, 0xf7}); // request: the edit buffer
+}
+
+bool Matrix1000Processor::takeDump(const std::vector<uint8_t> &msg)
+{
+	// F0 10 06 01|0D <number> <268 nybbles, low first> <checksum> F7
+	if (msg.size() != 275 || msg[1] != 0x10 || msg[2] != 0x06 || (msg[3] != 0x01 && msg[3] != 0x0d))
+		return false;
+	std::array<uint8_t, 134> b{};
+	int sum = 0;
+	for (size_t i = 0; i < b.size(); ++i) {
+		b[i] = uint8_t((msg[5 + 2 * i] & 0x0f) | ((msg[6 + 2 * i] & 0x0f) << 4));
+		sum += b[i];
+	}
+	if ((sum & 0x7f) != msg[273])
+		return false;
+	{
+		const juce::SpinLock::ScopedTryLockType l(m_dumpLock);
+		if (!l.isLocked())
+			return m_awaitingDump.load() > 0;
+		m_dump = b;
+	}
+	m_dumpReady = true;
+	if (m_awaitingDump.load() > 0) {
+		m_awaitingDump.fetch_sub(1);
+		return true; // ours: kept off the plugin's MIDI out
+	}
+	return false;
+}
+
+void Matrix1000Processor::timerCallback()
+{
+	using namespace matrix1000::edit;
+	if (m_dumpReady.exchange(false)) {
+		std::array<uint8_t, 134> b;
+		{
+			const juce::SpinLock::ScopedLockType l(m_dumpLock);
+			b = m_dump;
+		}
+		// A dump that crossed an edit in flight would put the knob back: skip it, the next one counts.
+		if (nowMs() - m_lastEditMs.load() > 600) {
+			const juce::ScopedValueSetter<bool> s(m_syncing, true);
+			auto set = [this](const juce::String &id, int v) {
+				if (auto *p = dynamic_cast<juce::RangedAudioParameter *>(m_params.getParameter(id))) {
+					const float n = p->convertTo0to1(float(v));
+					if (std::abs(p->getValue() - n) > 1.0e-6f)
+						p->setValueNotifyingHost(n);
+				}
+			};
+			for (const auto &p : kParams)
+				set(p.id, juce::jlimit(p.min, p.max, fromByte(b[size_t(p.byte)], p.min)));
+			for (int i = 0; i < kMatrixSlots; ++i) {
+				const auto n = juce::String(i + 1);
+				set("mod" + n + "_src", juce::jlimit(0, 20, int(b[size_t(kMatrixByte + 3 * i)])));
+				set("mod" + n + "_amt", fromByte(b[size_t(kMatrixByte + 3 * i + 1)], -63));
+				set("mod" + n + "_dst", juce::jlimit(0, 32, int(b[size_t(kMatrixByte + 3 * i + 2)])));
+			}
+			m_patchKnown = true;
+		}
+	}
+	// Ask again after a patch change, and now and then while nothing is edited (the panel's own keys
+	// change patches too).
+	static constexpr juce::uint32 kQuiet = 1500;
+	const bool changed = m_programChanged.exchange(false);
+	if (!m_romOk || !m_powered.load() || m_warming.load())
+		return;
+	if (changed)
+		m_patchKnown = false;
+	if ((changed || nowMs() - m_lastEditMs.load() > kQuiet) && m_awaitingDump.load() < 2)
+		readPatch();
+	if (m_awaitingDump.load() >= 2)
+		m_awaitingDump = 0; // replies lost (unit busy or off): start again
 }
 
 Matrix1000Processor::Matrix1000Processor(const juce::MemoryBlock *os, const juce::MemoryBlock *patches, lemus::Artwork artwork,
@@ -52,6 +187,13 @@ Matrix1000Processor::Matrix1000Processor(const juce::MemoryBlock *os, const juce
 	  m_params(*this, nullptr, "MATRIX1000", layout()), m_artwork(std::move(artwork))
 {
 	m_volume = m_params.getRawParameterValue("volume");
+	for (const auto &p : matrix1000::edit::kParams)
+		m_params.addParameterListener(p.id, this);
+	for (int i = 1; i <= matrix1000::edit::kMatrixSlots; ++i)
+		for (const char *k : {"_src", "_amt", "_dst"})
+			m_params.addParameterListener("mod" + juce::String(i) + k, this);
+	m_editBytes.reserve(1024);
+	startTimer(700);
 	m_queue.reserve(64);
 	m_midiOutBytes.reserve(512);
 	m_romOk = os != nullptr && os->getSize() == 0x8000 && patches != nullptr && patches->getSize() == 0x10000;
@@ -75,6 +217,7 @@ Matrix1000Processor::Matrix1000Processor(const juce::MemoryBlock *os, const juce
 
 Matrix1000Processor::~Matrix1000Processor()
 {
+	stopTimer();
 	m_cancelWarm = true;
 	if (m_warmThread.joinable())
 		m_warmThread.join();
@@ -174,6 +317,8 @@ void Matrix1000Processor::setKey(int key, bool down)
 		else
 			m_keysDown.fetch_and(~(1u << key));
 	}
+	if (!down)
+		m_programChanged = true; // the panel may have changed the patch: the knobs read it again
 	const juce::SpinLock::ScopedLockType l(m_queueLock);
 	m_queue.push_back({key, down});
 }
@@ -224,7 +369,8 @@ void Matrix1000Processor::collectMidiOut(matrix1000::Machine &m, juce::MidiBuffe
 		}
 		if (status == 0xf0) {
 			if (b == 0xf7) {
-				out.addEvent(m_midiOutBytes.data(), int(m_midiOutBytes.size()), sample);
+				if (!takeDump(m_midiOutBytes))
+					out.addEvent(m_midiOutBytes.data(), int(m_midiOutBytes.size()), sample);
 				m_midiOutBytes.clear();
 			}
 			continue;
@@ -274,6 +420,10 @@ void Matrix1000Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::M
 		for (const auto &e : m_queue)
 			m.board().setKey(e.key, e.down);
 		m_queue.clear();
+		// Matrix Editor: the knobs' SysEx goes in ahead of the host's MIDI, through MIDI IN as any.
+		for (const auto b : m_editBytes)
+			m.board().midiIn(b);
+		m_editBytes.clear();
 	}
 
 	float *left = buffer.getWritePointer(0);
@@ -288,6 +438,8 @@ void Matrix1000Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::M
 	for (const auto meta : midi) {
 		run(juce::jlimit(0, n, meta.samplePosition));
 		const auto msg = meta.getMessage();
+		if (msg.isProgramChange())
+			m_programChanged = true;
 		// System exclusive not Oberheim's stays out of the firmware: Logic and GarageBand send an
 		// instrument a master fine tuning and a MIDI tuning dump (about 420 bytes) at each Play, and at
 		// MIDI's 0.32 ms a byte through the ACIA it would hold the first notes back about 130 ms (the

@@ -78,7 +78,7 @@ endmacro()
 # plugin's name and About after its version, as the website does next to the download.
 set(LEMUS_PLUGIN_MACHINES)
 macro(lemus_plugin id)
-  cmake_parse_arguments(_lemus_plugin "STANDALONE;MIDI_OUT" "NAME;CODE;DESCRIPTION;VERSION;STAGE" "" ${ARGN})
+  cmake_parse_arguments(_lemus_plugin "STANDALONE;MIDI_OUT" "NAME;CODE;DESCRIPTION;VERSION;STAGE;COMPANY;MANUFACTURER;BUNDLE" "" ${ARGN})
   if(_lemus_plugin_STAGE AND NOT _lemus_plugin_STAGE MATCHES "^(alpha|beta)$")
     message(FATAL_ERROR "lemus_plugin(${id}): STAGE is alpha or beta")
   endif()
@@ -90,7 +90,8 @@ macro(lemus_plugin id)
   if(NOT _lemus_plugin_NAME OR NOT _lemus_plugin_DESCRIPTION OR NOT "${_lemus_plugin_CODE}" MATCHES "^[A-Z][^A-Z][^A-Z][^A-Z]$")
     message(FATAL_ERROR "lemus_plugin(${id}): needs a NAME, a DESCRIPTION and a CODE of four characters, only the first upper-case")
   endif()
-  if(NOT "${_lemus_plugin_NAME}" MATCHES "^[a-z]+-[a-z]+-[a-z0-9]+$")
+  # A fork's own plugin (COMPANY given) keeps its own name; Lemus's follow the naming rule.
+  if(NOT _lemus_plugin_COMPANY AND NOT "${_lemus_plugin_NAME}" MATCHES "^[a-z]+-[a-z]+-[a-z0-9]+$")
     message(FATAL_ERROR "lemus_plugin(${id}): the NAME is <maker>-<kind>-<model>, all lower case (README, \"Plugin names\")")
   endif()
   set(LEMUS_PLUGIN_${id}_NAME "${_lemus_plugin_NAME}")
@@ -100,6 +101,14 @@ macro(lemus_plugin id)
   set(LEMUS_PLUGIN_${id}_MIDI_OUT ${_lemus_plugin_MIDI_OUT})
   set(LEMUS_PLUGIN_${id}_STAGE "${_lemus_plugin_STAGE}")
   set(LEMUS_PLUGIN_${id}_VERSION "${_lemus_plugin_VERSION}")
+  set(LEMUS_PLUGIN_${id}_COMPANY "Lemus")
+  set(LEMUS_PLUGIN_${id}_MANUFACTURER Lmus)
+  set(LEMUS_PLUGIN_${id}_BUNDLE "org.lemusdev.${id}")
+  if(_lemus_plugin_COMPANY)
+    set(LEMUS_PLUGIN_${id}_COMPANY "${_lemus_plugin_COMPANY}")
+    set(LEMUS_PLUGIN_${id}_MANUFACTURER "${_lemus_plugin_MANUFACTURER}")
+    set(LEMUS_PLUGIN_${id}_BUNDLE "${_lemus_plugin_BUNDLE}")
+  endif()
   list(APPEND LEMUS_PLUGIN_MACHINES ${id})
 endmacro()
 file(GLOB LEMUS_MACHINE_FILES CONFIGURE_DEPENDS ${LEMUS_MACHINES_DIR}/*/machine.cmake)
@@ -298,10 +307,10 @@ foreach(id ${LEMUS_PLUGIN_MACHINES})
     set(_lemus_icon ${CMAKE_CURRENT_SOURCE_DIR}/host/icon.png)
   endif()
   juce_add_plugin(plugin_${id}
-    COMPANY_NAME "Lemus"
-    BUNDLE_ID "org.lemusdev.${id}"
+    COMPANY_NAME "${LEMUS_PLUGIN_${id}_COMPANY}"
+    BUNDLE_ID "${LEMUS_PLUGIN_${id}_BUNDLE}"
     ICON_BIG ${_lemus_icon}
-    PLUGIN_MANUFACTURER_CODE Lmus
+    PLUGIN_MANUFACTURER_CODE ${LEMUS_PLUGIN_${id}_MANUFACTURER}
     PLUGIN_CODE ${LEMUS_PLUGIN_${id}_CODE}
     # LV2's name for the plugin, permanent as the name and code are: its page on the site
     LV2URI "${LEMUS_SITE}/${LEMUS_PLUGIN_${id}_NAME}"

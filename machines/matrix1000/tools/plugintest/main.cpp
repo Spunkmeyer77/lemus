@@ -4,6 +4,7 @@
 // private folder. --panel <dir> also opens the editor, presses a key through it and writes PNGs of
 // it (1x, 2x, the key list, the artwork places) to <dir>. --state RAM OUT writes a plugin state
 // holding a battery RAM (for lemus-render and Lemus AB scenes).
+#include "EditorPanel.h"
 #include "HardwareView.h"
 #include "PluginProcessor.h"
 
@@ -113,7 +114,7 @@ void testPanel(Rig &rig, const juce::File &dir)
 	std::printf("Panel\n");
 	std::unique_ptr<juce::AudioProcessorEditor> ed(rig.p->createEditor());
 	auto *view = ed != nullptr ? dynamic_cast<matrix1000::HardwareView *>(ed->getChildComponent(0)) : nullptr;
-	check(ed != nullptr && view != nullptr && ed->getWidth() == matrix1000::HardwareView::kWidth && ed->getHeight() == matrix1000::HardwareView::kHeight,
+	check(ed != nullptr && view != nullptr && ed->getWidth() == matrix1000::HardwareView::kWidth && ed->getHeight() == matrix1000::HardwareView::kHeight + matrix1000::EditorPanel::kHeight,
 	      "the editor opens at " + juce::String(matrix1000::HardwareView::kWidth) + " x " + juce::String(matrix1000::HardwareView::kHeight));
 	if (view == nullptr)
 		return;
@@ -209,6 +210,24 @@ int main(int argc, char **argv)
 	juce::ScopedJuceInitialiser_GUI gui;
 	if (argc == 4 && std::strcmp(argv[1], "--state") == 0)
 		return makeState(argv[2], argv[3]);
+	// Matrix Editor: --editor <dir> [page]: PNGs of the editor's pages, no ROMs needed (the face shows
+	// "ROMs missing"); for checking the editing panel's layout.
+	if (argc >= 3 && std::strcmp(argv[1], "--editor") == 0) {
+		Matrix1000Processor p(nullptr, nullptr);
+		std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor());
+		auto *panel = dynamic_cast<matrix1000::EditorPanel *>(ed->getChildComponent(1));
+		const juce::File dir = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
+		dir.createDirectory();
+		for (int page = 0; page < 5 && panel != nullptr; ++page) {
+			panel->showPageForTests(page);
+			const auto image = ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+			juce::FileOutputStream out(dir.getChildFile("editor-page" + juce::String(page + 1) + ".png"));
+			out.setPosition(0);
+			out.truncate();
+			juce::PNGImageFormat().writeImageToStream(image, out);
+		}
+		return 0;
+	}
 	Rig rig;
 	check(rig.p->romsLoaded(), "the two ROMs load");
 	const bool fresh = rig.p->warmingUp();

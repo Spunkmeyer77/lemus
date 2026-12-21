@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EditorPanel.h"
 #include "HardwareView.h"
 #include "PluginProcessor.h"
 
@@ -17,6 +18,7 @@ public:
 private:
 	Matrix1000Processor &m_proc;
 	matrix1000::HardwareView m_view;
+	matrix1000::EditorPanel m_edit;
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Matrix1000Editor)
 };
