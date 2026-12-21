@@ -9,6 +9,7 @@ namespace {
 const juce::String kStore = "https://ticcoross.gumroad.com/";
 const juce::String kMail = "ticcoross@gmail.com";
 const juce::String kSource = "https://github.com/Spunkmeyer77/lemus";
+const juce::Rectangle<int> kLogoArea{10, 4, 192, 38}; // the TR icon and the wordmark in the header
 constexpr int kCellH = 86, kTitleH = 20, kPad = 6;
 
 juce::Font font(float h, bool bold = false)
@@ -184,6 +185,13 @@ EditorPanel::EditorPanel(Matrix1000Processor &p) : m_proc(p)
 	};
 	showPage(0);
 	startTimerHz(4);
+	setRepaintsOnMouseActivity(false);
+}
+
+void EditorPanel::mouseMove(const juce::MouseEvent &e)
+{
+	setMouseCursor(!m_showAbout && kLogoArea.contains(e.getPosition()) ? juce::MouseCursor::PointingHandCursor
+	                                                                     : juce::MouseCursor::NormalCursor);
 }
 
 EditorPanel::~EditorPanel() { setLookAndFeel(nullptr); }
@@ -424,8 +432,11 @@ void EditorPanel::paintOverChildren(juce::Graphics &g)
 
 void EditorPanel::mouseDown(const juce::MouseEvent &e)
 {
-	if (!m_showAbout)
+	if (!m_showAbout) {
+		if (kLogoArea.contains(e.getPosition()))
+			juce::URL(kStore).launchInDefaultBrowser(); // the Transistor Labs logo: the store
 		return;
+	}
 	const auto p = e.getPosition();
 	if (m_linkStore.contains(p))
 		juce::URL(kStore).launchInDefaultBrowser();
