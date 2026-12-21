@@ -97,8 +97,23 @@ void Matrix1000Processor::readPatch() { m_pendingRead = true; }
 void Matrix1000Processor::sendPendingEdit(matrix1000::Machine &m)
 {
 	using namespace matrix1000::edit;
+	// After a RANDOM roll, edits go out back to back, as an editor sends a patch (the unit buffers
+	// them); otherwise one at a time on an idle line.
+	if (m_burst.load() > 0) {
+		m_burst.fetch_sub(1);
+		for (int k = 0; k < 10 && m.board().midiInPending() < 64; ++k)
+			if (!sendOneEdit(m, false))
+				break; // all sent
+		return;
+	}
 	if (m.board().midiInPending() > 0 || m_editGap > 0)
 		return;
+	sendOneEdit(m, true);
+}
+
+bool Matrix1000Processor::sendOneEdit(matrix1000::Machine &m, bool request)
+{
+	using namespace matrix1000::edit;
 	auto send = [&](std::initializer_list<uint8_t> bytes) {
 		for (const auto b : bytes)
 			m.board().midiIn(b);
@@ -123,13 +138,133 @@ void Matrix1000Processor::sendPendingEdit(matrix1000::Machine &m)
 			send({0xf0, 0x10, 0x06, 0x0b, uint8_t(slot), uint8_t(src), to7(amt), uint8_t(dst), 0xf7});
 		}
 		m_nextEdit = (i + 1) % total;
-		return;
+		return true;
 	}
 	// Nothing to edit: the patch request, if one is wanted.
-	if (m_pendingRead.exchange(false)) {
+	if (request && m_pendingRead.exchange(false)) {
 		m_awaitingDump.fetch_add(1);
 		send({0xf0, 0x10, 0x06, 0x04, 0x04, 0x00, 0xf7});
+		return true;
 	}
+	return false;
+}
+
+// ---- RANDOM --------------------------------------------------------------------------------------
+
+namespace {
+int sectionOf(const matrix1000::edit::Param &p)
+{
+	const juce::String sec(p.section);
+	if (sec == "DCO 1") return Matrix1000Processor::RDco1;
+	if (sec == "DCO 2") return Matrix1000Processor::RDco2;
+	if (sec == "VCF") return Matrix1000Processor::RVcf;
+	if (sec.startsWith("ENV")) return Matrix1000Processor::REnv;
+	if (sec.startsWith("LFO")) return Matrix1000Processor::RLfo;
+	return Matrix1000Processor::RMisc;
+}
+} // namespace
+
+void Matrix1000Processor::randomize(int sections, float amount, bool playable)
+{
+	using namespace matrix1000::edit;
+	amount = juce::jlimit(0.0f, 1.0f, amount);
+	auto *apvts = &m_params;
+	auto get = [apvts](const juce::String &id) {
+		auto *p = dynamic_cast<juce::RangedAudioParameter *>(apvts->getParameter(id));
+		return p != nullptr ? juce::roundToInt(p->convertFrom0to1(p->getValue())) : 0;
+	};
+	std::vector<std::pair<juce::String, float>> next;
+	auto roll = [&](const juce::String &id, int min, int max, bool choice) {
+		const int old = get(id);
+		int v = old;
+		if (choice)
+			v = m_random.nextFloat() < amount ? min + m_random.nextInt(max - min + 1) : old;
+		else
+			v = juce::roundToInt(float(old) + (float(min + m_random.nextInt(max - min + 1)) - float(old)) * amount);
+		next.emplace_back(id, float(juce::jlimit(min, max, v)));
+	};
+	for (const auto &p : kParams) {
+		if ((sectionOf(p) & sections) == 0)
+			continue;
+		const juce::String id(p.id);
+		// Not rolled: how the unit is played (key mode, legato), not what it sounds like.
+		if (id == "keymode" || id == "legato")
+			continue;
+		roll(id, p.min, p.max, p.choices != nullptr);
+	}
+	if ((sections & RMatrix) != 0)
+		for (int i = 1; i <= kMatrixSlots; ++i) {
+			const auto n = juce::String(i);
+			roll("mod" + n + "_src", 0, 20, true);
+			roll("mod" + n + "_amt", -63, 63, false);
+			roll("mod" + n + "_dst", 0, 32, true);
+		}
+
+	if (playable) {
+		// Keep the sound audible and usable: the amplifier open, a volume envelope that speaks and
+		// ends, a filter not shut, at least one oscillator, no runaway portamento, the VCAs left alone
+		// by the matrix.
+		auto clamp = [&](const char *id, int lo, int hi) {
+			for (auto &kv : next)
+				if (kv.first == id)
+					kv.second = float(juce::jlimit(lo, hi, juce::roundToInt(kv.second)));
+		};
+		clamp("vca1", 40, 63);
+		clamp("vca2_env2", 40, 63);
+		clamp("env2_amp", 45, 63);
+		clamp("env2_delay", 0, 8);
+		clamp("env2_att", 0, 40);
+		clamp("env2_sus", 25, 63);
+		clamp("env2_rel", 0, 45);
+		clamp("env2_mode", 0, 0);
+		clamp("vcf_freq", 30, 127);
+		clamp("vcf_res", 0, 50);
+		clamp("porta_rate", 0, 20);
+		auto value = [&](const juce::String &id) {
+			for (auto &kv : next)
+				if (kv.first == id)
+					return juce::roundToInt(kv.second);
+			return get(id);
+		};
+		if (value("dco1_wave") == 0 && value("dco2_wave") == 0) {
+			bool found = false;
+			for (auto &kv : next)
+				if (kv.first == "dco1_wave") {
+					kv.second = 2.0f;
+					found = true;
+				}
+			if (!found)
+				next.emplace_back("dco1_wave", 2.0f);
+		}
+		for (int i = 1; i <= kMatrixSlots; ++i)
+			for (auto &kv : next)
+				if (kv.first == "mod" + juce::String(i) + "_dst" && (kv.second == 11.0f || kv.second == 12.0f))
+					kv.second = 0.0f; // VCA 1 / VCA 2: off
+	}
+
+	// Kept for UNDO: what was there before.
+	m_beforeRandom.clear();
+	for (const auto &kv : next)
+		m_beforeRandom.emplace_back(kv.first, float(get(kv.first)));
+	m_burst = 200;
+	for (const auto &kv : next)
+		if (auto *p = dynamic_cast<juce::RangedAudioParameter *>(m_params.getParameter(kv.first))) {
+			p->beginChangeGesture();
+			p->setValueNotifyingHost(p->convertTo0to1(kv.second));
+			p->endChangeGesture();
+		}
+}
+
+void Matrix1000Processor::undoRandom()
+{
+	m_burst = 200;
+	for (const auto &kv : m_beforeRandom)
+		if (auto *p = dynamic_cast<juce::RangedAudioParameter *>(m_params.getParameter(kv.first))) {
+			p->beginChangeGesture();
+			p->setValueNotifyingHost(p->convertTo0to1(kv.second));
+			p->endChangeGesture();
+		}
+	m_beforeRandom.clear();
 }
 
 bool Matrix1000Processor::takeDump(const std::vector<uint8_t> &msg)

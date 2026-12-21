@@ -206,6 +206,11 @@ manual = [
 history = [
     chapter('Update History',
             P('UNIT 1000 by Transistor Labs. Newest version first.'),
+            Paragraph('Version 1.0.2', h2),
+            P('\u2022 New RANDOM page: randomize all or part of the patch, with Amount, Keep it playable and UNDO.<br/>'
+              '\u2022 Matrix sources now read Lever 1 (Bend), Lever 2 (Mod Wheel) and Pressure (Aftertouch).<br/>'
+              '\u2022 Clicking the Transistor Labs logo opens the Transistor Labs store.<br/>'
+              '\u2022 User manual updated.'),
             Paragraph('Version 1.0.1', h2),
             P('\u2022 Knob edits no longer lag: only the latest value of each knob is sent, one at a time, after your '
               'notes.<br/>'

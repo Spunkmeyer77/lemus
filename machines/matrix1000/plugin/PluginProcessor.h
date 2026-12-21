@@ -66,6 +66,18 @@ public:
 	// UNIT 1000: read the patch in the edit buffer back into the knobs now (also done on its own
 	// after a patch change and every so often while nothing is being edited).
 	void readPatch();
+
+	// The RANDOM page. sections: bits of RandomSection; amount 0-1 (0: nothing changes, 1: a new
+	// patch); playable: keep the sound audible and usable. The knobs move (the host sees it), and the
+	// new values go to the unit as one burst. undoRandom() goes back to the sound before the last roll.
+	enum RandomSection { RDco1 = 1, RDco2 = 2, RVcf = 4, REnv = 8, RLfo = 16, RMatrix = 32, RMisc = 64 };
+	void randomize(int sections, float amount, bool playable);
+	bool canUndoRandom() const { return !m_beforeRandom.empty(); }
+	void undoRandom();
+	// The RANDOM page's settings, kept while the plugin is loaded.
+	int randomSections = RDco1 | RDco2 | RVcf | REnv | RLfo | RMatrix;
+	float randomAmount = 0.5f;
+	bool randomPlayable = true;
 	// Whether the knobs show the firmware's edit buffer (a dump has arrived since the last patch change).
 	bool patchKnown() const { return m_patchKnown.load(); }
 	bool romsLoaded() const { return m_romOk; }
@@ -148,6 +160,10 @@ private:
 	int m_nextEdit = 0;                         // audio thread: round-robin position
 	int m_editGap = 0;                          // audio thread: samples to wait before the next edit
 	void sendPendingEdit(matrix1000::Machine &m);
+	bool sendOneEdit(matrix1000::Machine &m, bool request); // true: something went out
+	std::atomic<int> m_burst{0};                // blocks left in which edits go out back to back (RANDOM)
+	std::vector<std::pair<juce::String, float>> m_beforeRandom; // message thread: values before the last roll
+	juce::Random m_random;
 	juce::SpinLock m_dumpLock;
 	std::array<uint8_t, 134> m_dump{};         // the last edit-buffer dump, under m_dumpLock
 	std::atomic<bool> m_dumpReady{false}, m_patchKnown{false};

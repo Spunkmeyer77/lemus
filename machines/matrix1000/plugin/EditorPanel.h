@@ -58,9 +58,9 @@ public:
 	void mouseDown(const juce::MouseEvent &) override;
 	void mouseMove(const juce::MouseEvent &) override;
 	bool aboutShownForTests() const { return m_showAbout; }
-	void showPageForTests(int page) // 0-3 the pages, 4 the About box
+	void showPageForTests(int page) // 0-4 the pages, 5 the About box
 	{
-		if (page < 4)
+		if (page < 5)
 			showPage(page);
 		else
 			m_about.onClick();
@@ -79,6 +79,9 @@ private:
 		std::unique_ptr<juce::TextButton> tab;
 	};
 	void build();
+	void buildRandom();
+	void layoutRandom();
+	void showRandom(bool);
 	void showPage(int);
 	void timerCallback() override;
 
@@ -87,6 +90,11 @@ private:
 	std::vector<Page> m_pages;
 	int m_page = 0;
 	juce::TextButton m_read{"READ PATCH"}, m_about{"ABOUT"};
+	// RANDOM page
+	std::vector<std::unique_ptr<juce::TextButton>> m_rSections;
+	juce::Slider m_rAmount{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow};
+	juce::TextButton m_rPlayable{"KEEP IT PLAYABLE"}, m_rRoll{"RANDOMIZE"}, m_rUndo{"UNDO"};
+	juce::Rectangle<int> m_rBoxSections, m_rBoxAmount, m_rBoxRoll;
 	std::unique_ptr<juce::Drawable> m_icon, m_word;
 	bool m_showAbout = false, m_lastKnown = false;
 	juce::Rectangle<int> m_aboutBox, m_linkStore, m_linkMail, m_linkSource;

@@ -12,6 +12,8 @@ const juce::String kSource = "https://github.com/Spunkmeyer77/lemus";
 const juce::Rectangle<int> kLogoArea{10, 4, 192, 38}; // the TR icon and the wordmark in the header
 constexpr int kCellH = 86, kTitleH = 20, kPad = 6;
 
+int bhNote(juce::Rectangle<int> r) { return r.getHeight() - 34; }
+
 juce::Font font(float h, bool bold = false)
 {
 	return juce::Font(juce::FontOptions(h, bold ? juce::Font::bold : juce::Font::plain));
@@ -110,13 +112,18 @@ void EditorLook::drawButtonBackground(juce::Graphics &g, juce::Button &b, const 
 {
 	const auto r = b.getLocalBounds().toFloat().reduced(0.5f);
 	const bool on = b.getToggleState();
+	if (b.getProperties()["primary"]) {
+		g.setColour(down ? tl::accent.darker(0.2f) : (over ? tl::accent.brighter(0.15f) : tl::accent));
+		g.fillRoundedRectangle(r, 5.0f);
+		return;
+	}
 	g.setColour(on ? tl::accent : (down ? tl::knobTop : (over ? tl::knob.brighter(0.15f) : tl::knob)));
 	g.fillRoundedRectangle(r, 5.0f);
 	g.setColour(on ? tl::accent : tl::line);
 	g.drawRoundedRectangle(r, 5.0f, 1.0f);
 }
 
-juce::Font EditorLook::getTextButtonFont(juce::TextButton &, int) { return font(12.5f, true); }
+juce::Font EditorLook::getTextButtonFont(juce::TextButton &b, int) { return font(b.getProperties()["primary"] ? 17.0f : 12.5f, true); }
 
 // ================================================================== a control
 
@@ -217,7 +224,8 @@ void EditorPanel::build()
 		page.sections.push_back(std::move(s));
 	};
 
-	m_pages.resize(4);
+	m_pages.resize(5);
+	m_pages[4].name = "RANDOM";
 	m_pages[0].name = "DCO / VCF";
 	section(m_pages[0], "DCO 1", 4, {"dco1_freq", "dco1_shape", "dco1_pw", "dco1_wave", "dco1_lfo1", "dco1_pwlfo2", "dco1_sync",
 	                                  "dco1_levers", "dco1_porta", "dco1_click"});
@@ -265,6 +273,7 @@ void EditorPanel::build()
 		m_pages[3].sections.push_back(std::move(s));
 	}
 
+	buildRandom();
 	for (int i = 0; i < int(m_pages.size()); ++i) {
 		m_pages[size_t(i)].tab = std::make_unique<juce::TextButton>(m_pages[size_t(i)].name);
 		m_pages[size_t(i)].tab->onClick = [this, i] { showPage(i); };
@@ -282,14 +291,90 @@ void EditorPanel::showPage(int i)
 			for (auto &c : s.controls)
 				c->setVisible(k == i);
 	}
+	showRandom(i == 4);
 	resized();
 	repaint();
+}
+
+void EditorPanel::buildRandom()
+{
+	const std::pair<const char *, int> secs[] = {{"DCO 1", Matrix1000Processor::RDco1}, {"DCO 2", Matrix1000Processor::RDco2},
+	                                              {"VCF / VCA", Matrix1000Processor::RVcf}, {"ENVELOPES", Matrix1000Processor::REnv},
+	                                              {"LFOS", Matrix1000Processor::RLfo}, {"MATRIX", Matrix1000Processor::RMatrix},
+	                                              {"RAMPS / PORTA", Matrix1000Processor::RMisc}};
+	for (const auto &[name, bit] : secs) {
+		auto b = std::make_unique<juce::TextButton>(name);
+		b->setClickingTogglesState(true);
+		b->setToggleState((m_proc.randomSections & bit) != 0, juce::dontSendNotification);
+		b->onClick = [this, raw = b.get(), bit = bit] {
+			m_proc.randomSections = raw->getToggleState() ? (m_proc.randomSections | bit) : (m_proc.randomSections & ~bit);
+		};
+		addChildComponent(*b);
+		m_rSections.push_back(std::move(b));
+	}
+	m_rAmount.setRange(0, 100, 1);
+	m_rAmount.setValue(m_proc.randomAmount * 100.0, juce::dontSendNotification);
+	m_rAmount.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 20);
+	m_rAmount.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+	m_rAmount.setTextValueSuffix(" %");
+	m_rAmount.setDoubleClickReturnValue(true, 50.0);
+	m_rAmount.onValueChange = [this] { m_proc.randomAmount = float(m_rAmount.getValue() / 100.0); };
+	addChildComponent(m_rAmount);
+	m_rPlayable.setClickingTogglesState(true);
+	m_rPlayable.setToggleState(m_proc.randomPlayable, juce::dontSendNotification);
+	m_rPlayable.onClick = [this] { m_proc.randomPlayable = m_rPlayable.getToggleState(); };
+	addChildComponent(m_rPlayable);
+	m_rRoll.onClick = [this] {
+		m_proc.randomize(m_proc.randomSections, m_proc.randomAmount, m_proc.randomPlayable);
+		m_rUndo.setEnabled(m_proc.canUndoRandom());
+	};
+	m_rUndo.onClick = [this] {
+		m_proc.undoRandom();
+		m_rUndo.setEnabled(m_proc.canUndoRandom());
+	};
+	m_rUndo.setEnabled(m_proc.canUndoRandom());
+	m_rRoll.getProperties().set("primary", true);
+	addChildComponent(m_rRoll);
+	addChildComponent(m_rUndo);
+}
+
+void EditorPanel::showRandom(bool on)
+{
+	for (auto &b : m_rSections)
+		b->setVisible(on);
+	m_rAmount.setVisible(on);
+	m_rPlayable.setVisible(on);
+	m_rRoll.setVisible(on);
+	m_rUndo.setVisible(on);
+}
+
+void EditorPanel::layoutRandom()
+{
+	// Three boxes side by side, centred: what to roll, how much, roll.
+	const int bh = 250, gap = 14;
+	const int w1 = 4 * 150 + 5 * 10, w2 = 200, w3 = 280;
+	int x = (kWidth - (w1 + w2 + w3 + 2 * gap)) / 2;
+	const int y = kHeader + (kHeight - kHeader - bh) / 2;
+	m_rBoxSections = {x, y, w1, bh};
+	m_rBoxAmount = {x + w1 + gap, y, w2, bh};
+	m_rBoxRoll = {x + w1 + w2 + 2 * gap, y, w3, bh};
+	// sections: 4 + 3, the short row centred
+	for (int i = 0; i < int(m_rSections.size()); ++i) {
+		const int row = i / 4, col = i % 4, inRow = row == 0 ? 4 : int(m_rSections.size()) - 4;
+		const int rowW = inRow * 150 + (inRow - 1) * 10;
+		const int bx = m_rBoxSections.getX() + (w1 - rowW) / 2 + col * 160;
+		m_rSections[size_t(i)]->setBounds(bx, y + 52 + row * 54, 150, 38);
+	}
+	m_rPlayable.setBounds(m_rBoxSections.getCentreX() - 110, y + 52 + 2 * 54 + 22, 220, 34);
+	m_rAmount.setBounds(m_rBoxAmount.withTrimmedTop(70).reduced(34, 12));
+	m_rRoll.setBounds(m_rBoxRoll.getX() + 30, y + 60, w3 - 60, 70);
+	m_rUndo.setBounds(m_rBoxRoll.getX() + 30, y + 150, w3 - 60, 40);
 }
 
 void EditorPanel::resized()
 {
 	// Header: brand left, page tabs centred, READ PATCH and ABOUT right.
-	constexpr int tabW = 118, tabH = 28;
+	constexpr int tabW = 104, tabH = 28;
 	const int tabsW = int(m_pages.size()) * tabW + (int(m_pages.size()) - 1) * 6;
 	int x = (kWidth - tabsW) / 2;
 	for (auto &pg : m_pages) {
@@ -299,6 +384,10 @@ void EditorPanel::resized()
 	m_about.setBounds(kWidth - 14 - 84, (kHeader - tabH) / 2, 84, tabH);
 	m_read.setBounds(m_about.getX() - 8 - 112, (kHeader - tabH) / 2, 112, tabH);
 
+	if (m_page == 4) {
+		layoutRandom();
+		return;
+	}
 	// Body: the page's sections left to right, wrapping, centred as a block both ways.
 	auto &pg = m_pages[size_t(m_page)];
 	const int cellW = m_page == 3 ? 74 : (m_page == 1 ? 108 : 96);
@@ -360,11 +449,30 @@ void EditorPanel::paint(juce::Graphics &g)
 		m_word->drawWithin(g, juce::Rectangle<float>(48, 15, 150, 16), juce::RectanglePlacement::xLeft, 1.0f);
 	g.setColour(tl::ink);
 	g.setFont(font(14.0f, true));
-	g.drawText("UNIT 1000", 212, 0, 150, kHeader, juce::Justification::centredLeft);
+	g.drawText("UNIT 1000", 212, 0, 80, kHeader, juce::Justification::centredLeft);
 	g.setColour(tl::dim);
 	g.setFont(font(12.0f));
-	g.drawText("v" MATRIX_EDITOR_VERSION, 330, 0, 60, kHeader, juce::Justification::centredLeft);
+	g.drawText("v" MATRIX_EDITOR_VERSION, 290, 0, 60, kHeader, juce::Justification::centredLeft);
 
+	if (m_page == 4) {
+		const std::pair<juce::Rectangle<int>, const char *> boxes[] = {
+			{m_rBoxSections, "WHAT TO RANDOMIZE"}, {m_rBoxAmount, "AMOUNT"}, {m_rBoxRoll, "ROLL"}};
+		for (const auto &[r, t] : boxes) {
+			g.setColour(tl::box);
+			g.fillRoundedRectangle(r.toFloat(), 6.0f);
+			g.setColour(tl::line);
+			g.drawRoundedRectangle(r.toFloat().reduced(0.5f), 6.0f, 1.0f);
+			g.setColour(tl::accent);
+			g.setFont(font(12.0f, true));
+			g.drawText(t, r.withHeight(28).reduced(12, 0), juce::Justification::centredLeft);
+		}
+		g.setColour(tl::dim);
+		g.setFont(font(11.0f));
+		g.drawFittedText("Low: a variation of this sound.\n100 %: a new patch.", m_rBoxAmount.withTrimmedTop(32).withHeight(34).reduced(10, 0),
+		                 juce::Justification::centredTop, 2);
+		g.drawFittedText("UNDO returns to the sound before the last roll", m_rBoxRoll.withTrimmedTop(205).reduced(14, 0),
+		                 juce::Justification::centredTop, 2);
+	}
 	// sections
 	for (auto &s : m_pages[size_t(m_page)].sections) {
 		const auto a = s.area.toFloat();

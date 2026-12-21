@@ -15,7 +15,7 @@ GREY = colors.HexColor('#5b616c'); RED = colors.HexColor('#c2363a'); LIGHT = col
 W, H = A4
 CW = W - 36 * mm
 
-for i in range(1, 7):
+for i in range(1, 8):
     Image.open(f'{SHOTS}/editor-page{i}.png').crop((0, 150, 1255, 562)).save(f'panel{i}.png')
 Image.open(f'{SHOTS}/editor-page1.png').crop((0, 0, 1255, 150)).save('face.png')
 Image.open(f'{SHOTS}/editor-page1.png').save('full.png')
@@ -103,7 +103,7 @@ def timeline():
 def flow():
     """Mod wheel -> Lever 2 -> matrix bus -> VCF Freq."""
     d = Drawing(CW, 34 * mm)
-    boxes = [('MIDI keyboard', 'mod wheel / CC 1'), ('LEVER 2', 'matrix source'), ('MOD 1', 'amount +45'),
+    boxes = [('MIDI keyboard', 'mod wheel / CC 1'), ('LEVER 2', 'Mod Wheel source'), ('MOD 1', 'amount +45'),
              ('VCF FREQ', 'destination')]
     bw, gap = 37 * mm, (CW - 4 * 37 * mm) / 3
     for i, (t, s) in enumerate(boxes):
@@ -255,7 +255,8 @@ story += chapter('ROM Disclaimer',
 story += chapter('The Editor',
     img('panel1.png'),
     table([['Part', 'What it does'],
-           ['Pages', 'DCO / VCF, ENVELOPES, LFO / MISC and MATRIX: the four groups of parameters'],
+           ['Pages', 'DCO / VCF, ENVELOPES, LFO / MISC and MATRIX: the four groups of parameters. RANDOM: the randomizer'],
+           ['Logo', 'Click the Transistor Labs logo to visit the Transistor Labs store'],
            ['READ PATCH', 'Reads the patch in the unit\u2019s edit buffer into the knobs. The editor also does this by '
                           'itself after a patch change'],
            ['ABOUT', 'Version, credits and links'],
@@ -301,10 +302,30 @@ story += chapter('The Modulation Matrix',
       'an <b>Amount</b> from -63 to +63. Set the source or destination to Off to free a bus.'),
     table([['', 'Choices'],
            ['Sources', 'ENV 1-3, LFO 1-2, Vibrato, Ramp 1-2, Keyboard, Portamento, Tracking, Keyboard Gate, Velocity, '
-                       'Release Velocity, Pressure, Pedal 1-2, Lever 1-3'],
+                       'Release Velocity, Pressure (Aftertouch), Pedal 1-2, Lever 1 (Bend), Lever 2 (Mod Wheel), Lever 3'],
            ['Destinations', 'DCO 1/2 Freq, PW and Shape, Mix, VCF FM, VCF Freq, VCF Resonance, VCA 1-2, Delay, Attack, '
                             'Decay, Release and Amp of each envelope, LFO 1/2 Speed and Amp, Portamento Time']],
           [26 * mm, CW - 26 * mm]))
+
+story += chapter('Random',
+    img('panel5.png'),
+    P('The RANDOM page creates new sounds, or variations of the current one, with one click.'),
+    table([['Control', 'What it does'],
+           ['What to randomize', 'Choose which parts of the patch change: DCO 1, DCO 2, VCF / VCA, Envelopes, LFOs, '
+                                 'Matrix and Ramps / Porta (ramps, portamento and tracking). Parts switched off stay '
+                                 'as they are'],
+           ['Amount', 'How far the sound moves. Low values make a variation of the current sound; 100 % makes a '
+                      'completely new patch'],
+           ['Keep it playable', 'On by default. Keeps the result audible and usable: the amplifier open, a volume '
+                                'envelope that sounds and ends, the filter not fully closed, at least one oscillator '
+                                'on, no extreme portamento, and no matrix bus on the VCAs'],
+           ['RANDOMIZE', 'Rolls a new sound. The knobs on the other pages move to the new values'],
+           ['UNDO', 'Returns to the sound before the last roll']],
+          [32 * mm, CW - 32 * mm]),
+    box([P('Key mode and legato are never randomized: they change how the unit plays, not how it sounds. A roll sends '
+           'the new values to the unit in one quick burst, so the new sound arrives in well under a second. Like any '
+           'edit, a random sound lives in the edit buffer: your DAW project saves it.', small)],
+        title='Good to know'))
 
 story += chapter('Real-Time Control and Sweeps',
     P('On the real Matrix-1000, editing messages from a computer are slow: the unit reacts to them in steps, never '
@@ -319,8 +340,8 @@ story += chapter('Real-Time Control and Sweeps',
       '2. On the MATRIX page, pick a free bus: <b>Source</b> = Lever 2 (the mod wheel), <b>Destination</b> = VCF Freq.'
       '<br/>3. Set the <b>Amount</b>: positive opens the filter as you push the wheel, negative closes it.<br/>'
       '4. Move the mod wheel, or record or draw it in your DAW.'),
-    img('panel6.png'),
-    box([P('<b>Lever 1</b> is pitch bend and <b>Lever 2</b> the mod wheel. <b>Pedal 1/2</b>, <b>Lever 3</b> and '
+    img('panel7.png'),
+    box([P('In the source list, <b>Lever 1 (Bend)</b> is the pitch bend wheel and <b>Lever 2 (Mod Wheel)</b> the mod wheel; <b>Pressure (Aftertouch)</b> is aftertouch. <b>Pedal 1/2</b>, <b>Lever 3</b> and '
            '<b>Pressure</b> (aftertouch) work the same way. If the mod wheel also makes vibrato, set the DCOs\u2019 '
            '<b>Levers</b> to Off or Bend.', small),
          P('<b>In Ableton Live:</b> in a MIDI clip, open the envelope box, choose <b>MIDI Ctrl \u2192 1 Modulation</b> '
