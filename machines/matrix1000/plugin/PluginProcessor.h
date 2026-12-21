@@ -100,8 +100,7 @@ private:
 	static juce::AudioProcessorValueTreeState::ParameterLayout layout();
 	void parameterChanged(const juce::String &id, float value) override;
 	void timerCallback() override;
-	void queueSysEx(std::initializer_list<uint8_t> bytes);
-	void sendMatrixSlot(int slot);
+
 	bool takeDump(const std::vector<uint8_t> &msg); // true: an edit-buffer dump we asked for
 	// held: the panel keys down (bit per matrix1000::Board::Key). With none, the firmware is run past
 	// its power-on (the version shown, then the patch) before the machine is handed over; with keys
@@ -139,13 +138,23 @@ private:
 	std::vector<uint8_t> m_midiOutBytes;
 
 	// UNIT 1000
-	std::vector<uint8_t> m_editBytes;          // SysEx for the firmware, under m_queueLock
+	// Edits waiting for the firmware: the latest value only, per parameter (kNoEdit: none). The
+	// audio thread sends one at a time, and only while the unit's MIDI IN is idle, so a knob sweep
+	// never builds a backlog in front of the notes.
+	static constexpr int kNoEdit = -1000;
+	std::array<std::atomic<int>, matrix1000::edit::kNumParams> m_pendingEdit;
+	std::array<std::atomic<bool>, matrix1000::edit::kMatrixSlots> m_pendingSlot;
+	std::atomic<bool> m_pendingRead{false};
+	int m_nextEdit = 0;                         // audio thread: round-robin position
+	int m_editGap = 0;                          // audio thread: samples to wait before the next edit
+	void sendPendingEdit(matrix1000::Machine &m);
 	juce::SpinLock m_dumpLock;
 	std::array<uint8_t, 134> m_dump{};         // the last edit-buffer dump, under m_dumpLock
 	std::atomic<bool> m_dumpReady{false}, m_patchKnown{false};
 	std::atomic<int> m_awaitingDump{0};        // requests in flight
 	std::atomic<juce::uint32> m_lastEditMs{0};
 	std::atomic<bool> m_programChanged{false};
+	juce::uint32 m_readAt = 0;                 // message thread: when to read the patch
 	bool m_syncing = false;                    // message thread: knobs set from a dump, nothing sent
 
 	mutable juce::SpinLock m_displayLock;

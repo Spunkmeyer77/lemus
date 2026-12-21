@@ -71,21 +71,6 @@ namespace {
 juce::uint32 nowMs() { return juce::Time::getMillisecondCounter(); }
 } // namespace
 
-void Matrix1000Processor::queueSysEx(std::initializer_list<uint8_t> bytes)
-{
-	const juce::SpinLock::ScopedLockType l(m_queueLock);
-	m_editBytes.insert(m_editBytes.end(), bytes.begin(), bytes.end());
-}
-
-void Matrix1000Processor::sendMatrixSlot(int slot)
-{
-	const auto n = juce::String(slot + 1);
-	const int src = int(m_params.getRawParameterValue("mod" + n + "_src")->load());
-	const int amt = int(m_params.getRawParameterValue("mod" + n + "_amt")->load());
-	const int dst = int(m_params.getRawParameterValue("mod" + n + "_dst")->load());
-	queueSysEx({0xf0, 0x10, 0x06, 0x0b, uint8_t(slot), uint8_t(src), matrix1000::edit::to7(amt), uint8_t(dst), 0xf7});
-}
-
 void Matrix1000Processor::parameterChanged(const juce::String &id, float value)
 {
 	if (m_syncing && juce::MessageManager::existsAndIsCurrentThread())
@@ -93,21 +78,58 @@ void Matrix1000Processor::parameterChanged(const juce::String &id, float value)
 	using namespace matrix1000::edit;
 	m_lastEditMs = nowMs();
 	if (id.startsWith("mod")) {
-		sendMatrixSlot(id.fromFirstOccurrenceOf("mod", false, false).getIntValue() - 1);
+		const int slot = id.fromFirstOccurrenceOf("mod", false, false).getIntValue() - 1;
+		if (slot >= 0 && slot < kMatrixSlots)
+			m_pendingSlot[size_t(slot)] = true;
 		return;
 	}
-	for (const auto &p : kParams)
-		if (id == p.id) {
-			const int v = juce::jlimit(p.min, p.max, juce::roundToInt(value));
-			queueSysEx({0xf0, 0x10, 0x06, 0x06, uint8_t(p.number), to7(v), 0xf7});
+	for (int i = 0; i < kNumParams; ++i)
+		if (id == kParams[i].id) {
+			m_pendingEdit[size_t(i)] = juce::jlimit(kParams[i].min, kParams[i].max, juce::roundToInt(value));
 			return;
 		}
 }
 
-void Matrix1000Processor::readPatch()
+void Matrix1000Processor::readPatch() { m_pendingRead = true; }
+
+// One waiting edit (or the patch request) into MIDI IN, when the line is idle and the firmware has had
+// a moment with the last one. Intermediate values of a moving knob are skipped: only the latest goes.
+void Matrix1000Processor::sendPendingEdit(matrix1000::Machine &m)
 {
-	m_awaitingDump.fetch_add(1);
-	queueSysEx({0xf0, 0x10, 0x06, 0x04, 0x04, 0x00, 0xf7}); // request: the edit buffer
+	using namespace matrix1000::edit;
+	if (m.board().midiInPending() > 0 || m_editGap > 0)
+		return;
+	auto send = [&](std::initializer_list<uint8_t> bytes) {
+		for (const auto b : bytes)
+			m.board().midiIn(b);
+		m_editGap = int(m_rate * 0.004); // 4 ms for the firmware to act on it
+	};
+	const int total = kNumParams + kMatrixSlots;
+	for (int k = 0; k < total; ++k) {
+		const int i = (m_nextEdit + k) % total;
+		if (i < kNumParams) {
+			const int v = m_pendingEdit[size_t(i)].exchange(kNoEdit);
+			if (v == kNoEdit)
+				continue;
+			send({0xf0, 0x10, 0x06, 0x06, uint8_t(kParams[i].number), to7(v), 0xf7});
+		} else {
+			const int slot = i - kNumParams;
+			if (!m_pendingSlot[size_t(slot)].exchange(false))
+				continue;
+			const auto n = juce::String(slot + 1);
+			const int src = int(m_params.getRawParameterValue("mod" + n + "_src")->load());
+			const int amt = int(m_params.getRawParameterValue("mod" + n + "_amt")->load());
+			const int dst = int(m_params.getRawParameterValue("mod" + n + "_dst")->load());
+			send({0xf0, 0x10, 0x06, 0x0b, uint8_t(slot), uint8_t(src), to7(amt), uint8_t(dst), 0xf7});
+		}
+		m_nextEdit = (i + 1) % total;
+		return;
+	}
+	// Nothing to edit: the patch request, if one is wanted.
+	if (m_pendingRead.exchange(false)) {
+		m_awaitingDump.fetch_add(1);
+		send({0xf0, 0x10, 0x06, 0x04, 0x04, 0x00, 0xf7});
+	}
 }
 
 bool Matrix1000Processor::takeDump(const std::vector<uint8_t> &msg)
@@ -167,18 +189,19 @@ void Matrix1000Processor::timerCallback()
 			m_patchKnown = true;
 		}
 	}
-	// Ask again after a patch change, and now and then while nothing is edited (the panel's own keys
-	// change patches too).
-	static constexpr juce::uint32 kQuiet = 1500;
-	const bool changed = m_programChanged.exchange(false);
+	// Read the patch only when it may have changed: a program change, the panel's keys, a new session.
+	// Never on a timer: a dump is 275 bytes on MIDI OUT, and the firmware busy with it would hold notes.
 	if (!m_romOk || !m_powered.load() || m_warming.load())
 		return;
-	if (changed)
+	if (m_programChanged.exchange(false)) {
 		m_patchKnown = false;
-	if ((changed || nowMs() - m_lastEditMs.load() > kQuiet) && m_awaitingDump.load() < 2)
+		m_awaitingDump = 0;
+		m_readAt = nowMs() + 250; // once the unit has settled on the new patch
+	}
+	if (m_readAt != 0 && nowMs() >= m_readAt) {
+		m_readAt = 0;
 		readPatch();
-	if (m_awaitingDump.load() >= 2)
-		m_awaitingDump = 0; // replies lost (unit busy or off): start again
+	}
 }
 
 Matrix1000Processor::Matrix1000Processor(const juce::MemoryBlock *os, const juce::MemoryBlock *patches, lemus::Artwork artwork,
@@ -192,8 +215,12 @@ Matrix1000Processor::Matrix1000Processor(const juce::MemoryBlock *os, const juce
 	for (int i = 1; i <= matrix1000::edit::kMatrixSlots; ++i)
 		for (const char *k : {"_src", "_amt", "_dst"})
 			m_params.addParameterListener("mod" + juce::String(i) + k, this);
-	m_editBytes.reserve(1024);
-	startTimer(700);
+	for (auto &e : m_pendingEdit)
+		e = kNoEdit;
+	for (auto &e : m_pendingSlot)
+		e = false;
+	m_programChanged = true; // read the patch once the unit is up
+	startTimer(100);
 	m_queue.reserve(64);
 	m_midiOutBytes.reserve(512);
 	m_romOk = os != nullptr && os->getSize() == 0x8000 && patches != nullptr && patches->getSize() == 0x10000;
@@ -420,10 +447,6 @@ void Matrix1000Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::M
 		for (const auto &e : m_queue)
 			m.board().setKey(e.key, e.down);
 		m_queue.clear();
-		// UNIT 1000: the knobs' SysEx goes in ahead of the host's MIDI, through MIDI IN as any.
-		for (const auto b : m_editBytes)
-			m.board().midiIn(b);
-		m_editBytes.clear();
 	}
 
 	float *left = buffer.getWritePointer(0);
@@ -452,6 +475,9 @@ void Matrix1000Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::M
 			m.board().midiIn(d[i]);
 	}
 	run(n);
+	// UNIT 1000: knob edits after the host's MIDI, one at a time (sendPendingEdit).
+	m_editGap = juce::jmax(0, m_editGap - n);
+	sendPendingEdit(m);
 	for (int c = 1; c < buffer.getNumChannels(); ++c)
 		buffer.copyFrom(c, 0, buffer, 0, 0, n); // the unit's one output on both sides
 	m_asleep.store(m.asleep(), std::memory_order_relaxed);
