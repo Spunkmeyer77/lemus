@@ -65,7 +65,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Matrix1000Processor::layout(
 	return l;
 }
 
-// ---- Matrix Editor -------------------------------------------------------------------------------
+// ---- UNIT 1000 -------------------------------------------------------------------------------
 
 namespace {
 juce::uint32 nowMs() { return juce::Time::getMillisecondCounter(); }
@@ -420,7 +420,7 @@ void Matrix1000Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::M
 		for (const auto &e : m_queue)
 			m.board().setKey(e.key, e.down);
 		m_queue.clear();
-		// Matrix Editor: the knobs' SysEx goes in ahead of the host's MIDI, through MIDI IN as any.
+		// UNIT 1000: the knobs' SysEx goes in ahead of the host's MIDI, through MIDI IN as any.
 		for (const auto b : m_editBytes)
 			m.board().midiIn(b);
 		m_editBytes.clear();

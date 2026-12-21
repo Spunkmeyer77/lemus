@@ -1,4 +1,4 @@
-// Matrix Editor (Transistor Labs fork): the editing panel under the Matrix-1000's face. Every sound
+// UNIT 1000 (Transistor Labs fork): the editing panel under the Matrix-1000's face. Every sound
 // parameter of the patch as a knob or a selector, on four pages, attached to the host parameters
 // (PluginProcessor: each edit goes into the firmware as Remote Parameter Edit SysEx).
 #pragma once

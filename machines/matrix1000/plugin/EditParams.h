@@ -1,4 +1,4 @@
-// Matrix Editor (Transistor Labs fork): every sound parameter of a Matrix-1000 single patch, as host
+// UNIT 1000 (Transistor Labs fork): every sound parameter of a Matrix-1000 single patch, as host
 // parameters. Each edit goes into the firmware as the unit's own Remote Parameter Edit SysEx
 // (F0 10 06 06 <param> <value> F7; the modulation matrix: F0 10 06 0B <bus> <src> <amount> <dest> F7),
 // and the knobs read the patch back from the firmware's edit-buffer dump (patch layout: owner's

@@ -22,7 +22,7 @@ void Matrix1000Editor::resized()
 	const float scale = float(getWidth()) / float(matrix1000::HardwareView::kWidth);
 	m_view.setBounds(0, 0, matrix1000::HardwareView::kWidth, matrix1000::HardwareView::kHeight);
 	m_view.setTransform(juce::AffineTransform::scale(scale));
-	// Matrix Editor: the editing panel under the unit's face and its bar, at the same scale.
+	// UNIT 1000: the editing panel under the unit's face and its bar, at the same scale.
 	m_edit.setBounds(0, matrix1000::HardwareView::kHeight, matrix1000::EditorPanel::kWidth, matrix1000::EditorPanel::kHeight);
 	m_edit.setTransform(juce::AffineTransform::scale(scale));
 	m_proc.params().state.setProperty("scale", scale, nullptr);

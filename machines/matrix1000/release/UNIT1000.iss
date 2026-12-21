@@ -1,20 +1,20 @@
-; Matrix Editor (Transistor Labs fork): the Windows installer.  ISCC /DAppVersion=x.y.z MatrixEditor.iss
+; UNIT 1000 (Transistor Labs fork): the Windows installer.  ISCC /DAppVersion=x.y.z MatrixEditor.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #define Artefacts "..\..\..\build\plugin_matrix1000_artefacts\Release"
 
 [Setup]
-AppId={{4F1B7C2E-9A63-4D58-B0E2-6C1D8A3F5E71}
-AppName=Matrix Editor
+AppId={{7C3E5A19-2B84-4F6D-9E1A-3D5B8C7F2A40}
+AppName=UNIT 1000
 AppVersion={#AppVersion}
-AppVerName=Matrix Editor {#AppVersion}
+AppVerName=UNIT 1000 {#AppVersion}
 AppPublisher=Transistor Labs
-DefaultDirName={autopf}\Transistor Labs\Matrix Editor
+DefaultDirName={autopf}\Transistor Labs\UNIT 1000
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 OutputDir=..\..\..\dist
-OutputBaseFilename=Matrix-Editor-{#AppVersion}-Windows-Setup
+OutputBaseFilename=UNIT-1000-{#AppVersion}-Windows-Setup
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
@@ -31,8 +31,8 @@ Name: "vst3"; Description: "VST3 plug-in"; Types: full custom
 Name: "app";  Description: "Standalone app"; Types: full custom
 
 [Files]
-Source: "{#Artefacts}\VST3\Matrix Editor.vst3\*"; DestDir: "{commoncf64}\VST3\Matrix Editor.vst3"; Components: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Artefacts}\Standalone\Matrix Editor.exe"; DestDir: "{app}"; Components: app; Flags: ignoreversion
+Source: "{#Artefacts}\VST3\UNIT 1000.vst3\*"; DestDir: "{commoncf64}\VST3\UNIT 1000.vst3"; Components: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Artefacts}\Standalone\UNIT 1000.exe"; DestDir: "{app}"; Components: app; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Matrix Editor"; Filename: "{app}\Matrix Editor.exe"; Components: app
+Name: "{autoprograms}\UNIT 1000"; Filename: "{app}\UNIT 1000.exe"; Components: app

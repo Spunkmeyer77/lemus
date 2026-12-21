@@ -210,7 +210,7 @@ int main(int argc, char **argv)
 	juce::ScopedJuceInitialiser_GUI gui;
 	if (argc == 4 && std::strcmp(argv[1], "--state") == 0)
 		return makeState(argv[2], argv[3]);
-	// Matrix Editor: --editor <dir> [page]: PNGs of the editor's pages, no ROMs needed (the face shows
+	// UNIT 1000: --editor <dir> [page]: PNGs of the editor's pages, no ROMs needed (the face shows
 	// "ROMs missing"); for checking the editing panel's layout.
 	if (argc >= 3 && std::strcmp(argv[1], "--editor") == 0) {
 		Matrix1000Processor p(nullptr, nullptr);

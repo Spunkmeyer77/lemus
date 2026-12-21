@@ -31,7 +31,7 @@ def cover(c, d):
     c.drawImage('tl_icon_white.png', W / 2 - 22 * mm, H - 95 * mm, 44 * mm, 50 * mm, mask='auto', preserveAspectRatio=True)
     c.drawImage('tl_wordmark_white.png', W / 2 - 60 * mm, H - 115 * mm, 120 * mm, 12 * mm, mask='auto', preserveAspectRatio=True)
     c.setFillColor(colors.white); c.setFont('Helvetica-Bold', 34)
-    c.drawCentredString(W / 2, H - 145 * mm, 'MATRIX EDITOR')
+    c.drawCentredString(W / 2, H - 145 * mm, 'UNIT 1000')
     c.setFont('Helvetica', 13); c.setFillColor(colors.HexColor('#c9ced6'))
     c.drawCentredString(W / 2, H - 155 * mm, 'Oberheim Matrix-1000 emulation with a full parameter editor')
     c.setFillColor(YEL); c.setFont('Helvetica-Bold', 14)
@@ -47,13 +47,13 @@ def normal(c, d):
     c.saveState()
     c.setFillColor(YEL); c.rect(0, H - 4 * mm, W, 4 * mm, fill=1, stroke=0)
     c.setFont('Helvetica', 8); c.setFillColor(GREY)
-    c.drawString(18 * mm, 10 * mm, f'Matrix Editor {VERSION}  \u00b7  Transistor Labs  \u00b7  {d.title_extra}')
+    c.drawString(18 * mm, 10 * mm, f'UNIT 1000 {VERSION}  \u00b7  Transistor Labs  \u00b7  {d.title_extra}')
     c.drawRightString(W - 18 * mm, 10 * mm, str(d.page))
     c.restoreState()
 
 
 def doc(path, title_extra, story):
-    d = BaseDocTemplate(path, pagesize=A4, title=f'Matrix Editor {title_extra}', author='Transistor Labs')
+    d = BaseDocTemplate(path, pagesize=A4, title=f'UNIT 1000 {title_extra}', author='Transistor Labs')
     d.title_extra = title_extra
     fr = Frame(18 * mm, 18 * mm, W - 36 * mm, H - 36 * mm, id='f')
     d.addPageTemplates([PageTemplate('cover', [fr], onPage=cover), PageTemplate('normal', [fr], onPage=normal)])
@@ -97,9 +97,9 @@ cw = (W - 36 * mm)
 
 manual = [
     chapter('Introduction',
-            P('<b>Matrix Editor</b> is the Lemus <b>ob-poly-1000</b> emulation of the Oberheim Matrix-1000, running the '
+            P('<b>UNIT 1000</b> is the Lemus <b>ob-poly-1000</b> emulation of the Oberheim Matrix-1000, running the '
               'real OS 1.11 firmware, with an editing panel added under the unit\u2019s face. The Matrix-1000 has no '
-              'knobs of its own: every sound was edited from a computer or a Matrix-6. Matrix Editor gives you every '
+              'knobs of its own: every sound was edited from a computer or a Matrix-6. UNIT 1000 gives you every '
               'parameter of the patch as a knob or a selector, all automatable from your DAW.'),
             P('Each change is sent into the emulated unit exactly as a hardware editor would send it to the real one '
               '(Oberheim\u2019s Remote Parameter Edit SysEx), so the sound is the firmware\u2019s own. When you change '
@@ -115,11 +115,11 @@ manual = [
                    ['ROMs', 'The Matrix-1000 OS 1.11 and patch ROMs (the same files ob-poly-1000 uses)']],
                   [30 * mm, cw - 30 * mm])),
     chapter('Installation',
-            P('<b>macOS:</b> open <i>Matrix-Editor-' + VERSION + '-macOS.pkg</i> and follow the installer. It installs '
+            P('<b>macOS:</b> open <i>UNIT-1000-' + VERSION + '-macOS.pkg</i> and follow the installer. It installs '
               'the Audio Unit, the VST3 and the standalone app (Customize lets you skip any of them).'),
-            P('<b>Windows:</b> run <i>Matrix-Editor-' + VERSION + '-Windows-Setup.exe</i>.'),
+            P('<b>Windows:</b> run <i>UNIT-1000-' + VERSION + '-Windows-Setup.exe</i>.'),
             P('Then rescan plug-ins in your DAW (Ableton Live: Settings \u2192 Plug-Ins, hold Option/Alt and click '
-              'Rescan). Matrix Editor appears under <b>Transistor Labs</b>. It installs beside ob-poly-1000 and does '
+              'Rescan). UNIT 1000 appears under <b>Transistor Labs</b>. It installs beside ob-poly-1000 and does '
               'not replace it.'),
             Paragraph('macOS security warning', h2),
             P('The installer is not notarised by Apple, so the first time you open it macOS says it cannot be opened '
@@ -129,8 +129,8 @@ manual = [
               '4. Confirm with your password, then click <b>Open</b>.<br/>'
               'You can also right-click (Control-click) the .pkg in Finder and choose <b>Open</b>.')),
     chapter('ROMs',
-            P('The emulation runs the real firmware, so it needs the ROM files. Matrix Editor looks for them in the '
-              'same ROM folder as Lemus ob-poly-1000: if ob-poly-1000 already works on your computer, Matrix Editor '
+            P('The emulation runs the real firmware, so it needs the ROM files. UNIT 1000 looks for them in the '
+              'same ROM folder as Lemus ob-poly-1000: if ob-poly-1000 already works on your computer, UNIT 1000 '
               'works straight away. Otherwise press <b>ROMs</b> in the top bar to see the files needed and where to '
               'put them. The optional factory bank file fills patches 000-199.'),
             P('The first time the unit starts on a computer it calibrates itself, as the real one does. This takes a '
@@ -194,18 +194,18 @@ manual = [
             P('Patch changes from MIDI program change messages, the panel\u2019s keys or Bank Lock all work as on the '
               'unit; the knobs follow a moment later.')),
     chapter('Credits and License',
-            P('Matrix Editor is made by <b>Transistor Labs</b>. Contact: ticcoross@gmail.com. Store: '
+            P('UNIT 1000 is made by <b>Transistor Labs</b>. Contact: ticcoross@gmail.com. Store: '
               'https://ticcoross.gumroad.com/'),
             P('The sound engine is <b>Lemus ob-poly-1000</b> by lemus-dev (https://github.com/lemus-dev/lemus), '
-              'licensed under the GNU Affero General Public License v3. Matrix Editor is released under the same '
+              'licensed under the GNU Affero General Public License v3. UNIT 1000 is released under the same '
               'license; its full source is at https://github.com/Spunkmeyer77/lemus.'),
             P('Oberheim and Matrix-1000 are trademarks of their owners, used only to describe what is emulated. '
-              'Matrix Editor is not affiliated with Oberheim.', small)),
+              'UNIT 1000 is not affiliated with Oberheim.', small)),
 ]
 
 history = [
     chapter('Update History',
-            P('Matrix Editor by Transistor Labs. Newest version first.'),
+            P('UNIT 1000 by Transistor Labs. Newest version first.'),
             Paragraph('Version 1.0.0', h2),
             P('\u2022 First release.<br/>'
               '\u2022 Editing panel under the Matrix-1000 face with every sound parameter of the patch: DCO 1, DCO 2, '
@@ -219,6 +219,6 @@ history = [
 ]
 
 if OUT == 'manual':
-    doc(f'Matrix Editor {VERSION} Manual.pdf', 'User Manual', manual)
+    doc(f'UNIT 1000 {VERSION} Manual.pdf', 'User Manual', manual)
 else:
-    doc(f'Matrix Editor {VERSION} Update History.pdf', 'Update History', history)
+    doc(f'UNIT 1000 {VERSION} Update History.pdf', 'Update History', history)

@@ -1,14 +1,14 @@
 #!/bin/bash
-# Matrix Editor (Transistor Labs fork): dist/Matrix-Editor-<version>-macOS.pkg from a Release build in
+# UNIT 1000 (Transistor Labs fork): dist/UNIT-1000-<version>-macOS.pkg from a Release build in
 # build/, unsigned (ad-hoc signed bundles: recipients see the Gatekeeper warning the manual explains).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 VERSION="$1"
 ART="build/plugin_matrix1000_artefacts/Release"
-NAME="Matrix Editor"
+NAME="UNIT 1000"
 OUT="dist"
 WORK="$OUT/work"
-ID="com.transistorlabs.matrixeditor"
+ID="com.transistorlabs.unit1000"
 for f in "$ART/AU/$NAME.component" "$ART/VST3/$NAME.vst3" "$ART/Standalone/$NAME.app"; do
 	[ -e "$f" ] || { echo "Missing $f"; exit 1; }
 	codesign --force --deep --sign - "$f"
@@ -29,7 +29,7 @@ stage vst3 "$ART/VST3/$NAME.vst3" "/Library/Audio/Plug-Ins/VST3"
 stage app "$ART/Standalone/$NAME.app" "/Applications"
 cat > "$WORK/resources/welcome.html" <<HTML
 <html><body style="font-family:-apple-system,Helvetica;font-size:13px">
-<h2>Matrix Editor $VERSION</h2>
+<h2>UNIT 1000 $VERSION</h2>
 <p>Oberheim Matrix-1000 emulation with a full parameter editor &middot; Transistor Labs</p>
 <p>Sound engine: Lemus ob-poly-1000 (AGPL-3.0). It uses the same ROM files as ob-poly-1000.</p>
 <p>This installs the Audio Unit, the VST3 plug-in and the standalone app. After installing, rescan
@@ -39,7 +39,7 @@ HTML
 cat > "$WORK/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>Matrix Editor $VERSION</title>
+  <title>UNIT 1000 $VERSION</title>
   <organization>com.transistorlabs</organization>
   <welcome file="welcome.html" mime-type="text/html"/>
   <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
@@ -54,5 +54,5 @@ cat > "$WORK/distribution.xml" <<XML
 </installer-gui-script>
 XML
 productbuild --distribution "$WORK/distribution.xml" --resources "$WORK/resources" --package-path "$WORK" \
-	"$OUT/Matrix-Editor-$VERSION-macOS.pkg"
+	"$OUT/UNIT-1000-$VERSION-macOS.pkg"
 rm -rf "$WORK"

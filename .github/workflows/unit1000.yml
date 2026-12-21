@@ -1,14 +1,14 @@
-# Matrix Editor (Transistor Labs fork of Lemus's ob-poly-1000): macOS and Windows builds.
-# Runs only when started by hand (Actions > Matrix Editor > Run workflow, or
-#   gh workflow run matrix-editor.yml --ref matrix1000-editor -f tag=matrix-editor-v1.0.0).
+# UNIT 1000 (Transistor Labs fork of Lemus's ob-poly-1000): macOS and Windows builds.
+# Runs only when started by hand (Actions > UNIT 1000 > Run workflow, or
+#   gh workflow run unit1000.yml --ref matrix1000-editor -f tag=unit1000-v1.0.0).
 # With a tag it also publishes a GitHub Release with the installers, the plugin zips and the PDFs.
-name: Matrix Editor
+name: UNIT 1000
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: release tag (matrix-editor-vX.Y.Z); empty = build only, no release
+        description: release tag (unit1000-vX.Y.Z); empty = build only, no release
         required: false
         default: ""
 
@@ -37,7 +37,7 @@ jobs:
         with:
           submodules: true
       - name: Version
-        run: echo "VERSION=$(sed -nE 's/.*lemus_plugin\(matrix1000 NAME "Matrix Editor" CODE [A-Za-z0-9]+ VERSION ([0-9.]+).*/\1/p' machines/matrix1000/machine.cmake)" >> "$GITHUB_ENV"
+        run: echo "VERSION=$(sed -nE 's/.*lemus_plugin\(matrix1000 NAME "UNIT 1000" CODE [A-Za-z0-9]+ VERSION ([0-9.]+).*/\1/p' machines/matrix1000/machine.cmake)" >> "$GITHUB_ENV"
       - name: Configure
         run: cmake -S . -B build ${{ matrix.configure }} -DLEMUS_MACHINES=matrix1000 -DLEMUS_COPY_PLUGINS=OFF
       - name: Build
@@ -50,7 +50,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           A="build/plugin_matrix1000_artefacts/Release"
-          for b in "$A/AU/Matrix Editor.component/Contents/MacOS/Matrix Editor" "$A/VST3/Matrix Editor.vst3/Contents/MacOS/Matrix Editor" "$A/Standalone/Matrix Editor.app/Contents/MacOS/Matrix Editor"; do
+          for b in "$A/AU/UNIT 1000.component/Contents/MacOS/UNIT 1000" "$A/VST3/UNIT 1000.vst3/Contents/MacOS/UNIT 1000" "$A/Standalone/UNIT 1000.app/Contents/MacOS/UNIT 1000"; do
             for a in arm64 x86_64; do
               m=$(vtool -arch $a -show-build "$b" | awk '/minos/{print $2}')
               echo "$b ($a): minos $m"
@@ -62,17 +62,17 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "build/plugin_matrix1000_artefacts/Release/AU/Matrix Editor.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "build/plugin_matrix1000_artefacts/Release/AU/UNIT 1000.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
-          auval -v aumu Mxed Trlb
+          auval -v aumu Ut1k Trlb
       - name: Package (macOS)
         if: runner.os == 'macOS'
         run: |
           mkdir -p dist
           machines/matrix1000/release/make_pkg.sh "$VERSION"
           cd build/plugin_matrix1000_artefacts/Release
-          ditto -c -k --keepParent "AU/Matrix Editor.component" "$GITHUB_WORKSPACE/dist/Matrix-Editor-$VERSION-macOS-AU.zip"
-          ditto -c -k --keepParent "VST3/Matrix Editor.vst3" "$GITHUB_WORKSPACE/dist/Matrix-Editor-$VERSION-macOS-VST3.zip"
+          ditto -c -k --keepParent "AU/UNIT 1000.component" "$GITHUB_WORKSPACE/dist/UNIT-1000-$VERSION-macOS-AU.zip"
+          ditto -c -k --keepParent "VST3/UNIT 1000.vst3" "$GITHUB_WORKSPACE/dist/UNIT-1000-$VERSION-macOS-VST3.zip"
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -80,14 +80,14 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc "/DAppVersion=$env:VERSION" "machines\matrix1000\release\MatrixEditor.iss"
+          & $iscc "/DAppVersion=$env:VERSION" "machines\matrix1000\release\UNIT1000.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Compress-Archive -Path "build\plugin_matrix1000_artefacts\Release\VST3\Matrix Editor.vst3" -DestinationPath "dist\Matrix-Editor-$env:VERSION-Windows-VST3.zip"
+          Compress-Archive -Path "build\plugin_matrix1000_artefacts\Release\VST3\UNIT 1000.vst3" -DestinationPath "dist\UNIT-1000-$env:VERSION-Windows-VST3.zip"
       - name: The manual and the update history
         run: cp machines/matrix1000/release/docs/*.pdf dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: Matrix-Editor-${{ env.VERSION }}-${{ matrix.name }}
+          name: UNIT-1000-${{ env.VERSION }}-${{ matrix.name }}
           path: dist/*
           if-no-files-found: error
 
@@ -100,12 +100,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          pattern: Matrix-Editor-*
+          pattern: UNIT-1000-*
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
           tag_name: ${{ inputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Matrix Editor ${{ inputs.tag }}
-          body: "Matrix Editor by Transistor Labs: the Lemus ob-poly-1000 Oberheim Matrix-1000 emulation with a full parameter editor. macOS: the .pkg installer; Windows: the Setup.exe. The manual and the update history are attached. Uses the same ROM files as ob-poly-1000. AGPL-3.0, source in this repository."
+          name: UNIT 1000 ${{ inputs.tag }}
+          body: "UNIT 1000 by Transistor Labs: the Lemus ob-poly-1000 Oberheim Matrix-1000 emulation with a full parameter editor. macOS: the .pkg installer; Windows: the Setup.exe. The manual and the update history are attached. Uses the same ROM files as ob-poly-1000. AGPL-3.0, source in this repository."

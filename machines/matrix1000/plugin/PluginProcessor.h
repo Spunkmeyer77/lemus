@@ -63,7 +63,7 @@ public:
 	int modelVersion() const { return m_modelVersion; }
 	juce::AudioProcessorValueTreeState &params() { return m_params; }
 
-	// Matrix Editor: read the patch in the edit buffer back into the knobs now (also done on its own
+	// UNIT 1000: read the patch in the edit buffer back into the knobs now (also done on its own
 	// after a patch change and every so often while nothing is being edited).
 	void readPatch();
 	// Whether the knobs show the firmware's edit buffer (a dump has arrived since the last patch change).
@@ -138,7 +138,7 @@ private:
 	std::atomic<uint32_t> m_keysDown{0}; // the panel keys held, kept while the unit is off
 	std::vector<uint8_t> m_midiOutBytes;
 
-	// Matrix Editor
+	// UNIT 1000
 	std::vector<uint8_t> m_editBytes;          // SysEx for the firmware, under m_queueLock
 	juce::SpinLock m_dumpLock;
 	std::array<uint8_t, 134> m_dump{};         // the last edit-buffer dump, under m_dumpLock

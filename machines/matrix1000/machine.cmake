@@ -28,10 +28,10 @@ set(MATRIX1000_PLUGIN_INCLUDES ${MATRIX1000_DIR}/plugin ${LEMUS_ROOT_DIR} ${LEMU
 set_source_files_properties(${MATRIX1000_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${MATRIX1000_PLUGIN_INCLUDES}")
 
 lemus_machine(matrix1000 instrument)
-# Transistor Labs fork: Matrix Editor, the ob-poly-1000 engine with a full editor. Its own company,
+# Transistor Labs fork: UNIT 1000, the ob-poly-1000 engine with a full editor. Its own company,
 # manufacturer code, bundle ID and plugin code, so it installs beside Lemus's ob-poly-1000.
-lemus_plugin(matrix1000 NAME "Matrix Editor" CODE Mxed VERSION 1.0.0 STANDALONE MIDI_OUT
-  COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.matrixeditor"
+lemus_plugin(matrix1000 NAME "UNIT 1000" CODE Ut1k VERSION 1.0.0 STANDALONE MIDI_OUT
+  COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.unit1000"
   DESCRIPTION "Oberheim Matrix-1000 emulation (Lemus ob-poly-1000 engine) with a full parameter editor. Not affiliated with Oberheim.")
 # The editor panel shows the plugin's version (the same in the plugin and the tools).
 set_property(SOURCE ${MATRIX1000_DIR}/plugin/EditorPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS

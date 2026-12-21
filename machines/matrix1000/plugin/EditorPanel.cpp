@@ -352,7 +352,7 @@ void EditorPanel::paint(juce::Graphics &g)
 		m_word->drawWithin(g, juce::Rectangle<float>(48, 15, 150, 16), juce::RectanglePlacement::xLeft, 1.0f);
 	g.setColour(tl::ink);
 	g.setFont(font(14.0f, true));
-	g.drawText("MATRIX EDITOR", 212, 0, 150, kHeader, juce::Justification::centredLeft);
+	g.drawText("UNIT 1000", 212, 0, 150, kHeader, juce::Justification::centredLeft);
 	g.setColour(tl::dim);
 	g.setFont(font(12.0f));
 	g.drawText("v" MATRIX_EDITOR_VERSION, 330, 0, 60, kHeader, juce::Justification::centredLeft);
@@ -397,7 +397,7 @@ void EditorPanel::paintOverChildren(juce::Graphics &g)
 		m_word->drawWithin(g, top.removeFromTop(30).toFloat().withTrimmedTop(6), juce::RectanglePlacement::xLeft, 1.0f);
 	g.setColour(tl::ink);
 	g.setFont(font(20.0f, true));
-	g.drawText("MATRIX EDITOR  v" MATRIX_EDITOR_VERSION, top, juce::Justification::centredLeft);
+	g.drawText("UNIT 1000  v" MATRIX_EDITOR_VERSION, top, juce::Justification::centredLeft);
 	r.removeFromTop(10);
 	g.setColour(tl::dim);
 	g.setFont(font(13.0f));
