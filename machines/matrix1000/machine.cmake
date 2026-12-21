@@ -15,7 +15,7 @@ juce_add_binary_data(lemus_matrix1000_fonts HEADER_NAME Matrix1000Fonts.h NAMESP
   ${MATRIX1000_DIR}/fonts/LiberationSans-Bold.ttf
 )
 juce_add_binary_data(lemus_matrix1000_panel HEADER_NAME Matrix1000Panel.h NAMESPACE Matrix1000Panel SOURCES ${MATRIX1000_DIR}/docs/panel.json
-  ${MATRIX1000_DIR}/brand/tl_icon_yellow.svg ${MATRIX1000_DIR}/brand/tl_wordmark_yellow.svg)
+  ${MATRIX1000_DIR}/brand/tl_icon_white.svg ${MATRIX1000_DIR}/brand/tl_wordmark_white.svg)
 
 set(MATRIX1000_PLUGIN_SOURCES
   ${MATRIX1000_DIR}/plugin/PluginProcessor.cpp

@@ -9,7 +9,7 @@ from reportlab.platypus import (BaseDocTemplate, PageTemplate, Frame, Paragraph,
 
 VERSION = sys.argv[1]
 OUT = sys.argv[2]
-YEL = colors.HexColor('#ffdc12'); DARK = colors.HexColor('#131417'); INK = colors.HexColor('#1c1e23')
+YEL = colors.HexColor('#3b6ccc'); DARK = colors.HexColor('#1c1c1f'); INK = colors.HexColor('#1c1e23')
 GREY = colors.HexColor('#5b616c'); RED = colors.HexColor('#b3261e')
 
 for i in range(1, 6):
@@ -28,8 +28,8 @@ def cover(c, d):
     c.saveState()
     c.setFillColor(DARK); c.rect(0, 0, W, H, fill=1, stroke=0)
     c.setFillColor(YEL); c.rect(0, H - 8 * mm, W, 8 * mm, fill=1, stroke=0)
-    c.drawImage('tl_icon_yellow.png', W / 2 - 22 * mm, H - 95 * mm, 44 * mm, 50 * mm, mask='auto', preserveAspectRatio=True)
-    c.drawImage('tl_wordmark_yellow.png', W / 2 - 60 * mm, H - 115 * mm, 120 * mm, 12 * mm, mask='auto', preserveAspectRatio=True)
+    c.drawImage('tl_icon_white.png', W / 2 - 22 * mm, H - 95 * mm, 44 * mm, 50 * mm, mask='auto', preserveAspectRatio=True)
+    c.drawImage('tl_wordmark_white.png', W / 2 - 60 * mm, H - 115 * mm, 120 * mm, 12 * mm, mask='auto', preserveAspectRatio=True)
     c.setFillColor(colors.white); c.setFont('Helvetica-Bold', 34)
     c.drawCentredString(W / 2, H - 145 * mm, 'MATRIX EDITOR')
     c.setFont('Helvetica', 13); c.setFillColor(colors.HexColor('#c9ced6'))
@@ -76,14 +76,14 @@ def chapter(title, *items):
 
 
 cell = ParagraphStyle('c', fontName='Helvetica', fontSize=8.5, leading=10.5, textColor=INK)
-cellh = ParagraphStyle('ch', parent=cell, fontName='Helvetica-Bold', textColor=YEL)
+cellh = ParagraphStyle('ch', parent=cell, fontName='Helvetica-Bold', textColor=colors.white)
 
 
 def table(rows, widths):
     rows = [[Paragraph(str(x), cellh if r == 0 else cell) for x in row] for r, row in enumerate(rows)]
     t = Table(rows, colWidths=widths, repeatRows=1)
     t.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), INK), ('TEXTCOLOR', (0, 0), (-1, 0), YEL),
+        ('BACKGROUND', (0, 0), (-1, 0), YEL), ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'), ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
         ('FONTSIZE', (0, 0), (-1, -1), 8.5), ('LEADING', (0, 0), (-1, -1), 10.5),
         ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f3f4f6')]),

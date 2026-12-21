@@ -29,12 +29,12 @@ EditorLook::EditorLook()
 	setColour(juce::PopupMenu::backgroundColourId, tl::panel);
 	setColour(juce::PopupMenu::textColourId, tl::ink);
 	setColour(juce::PopupMenu::highlightedBackgroundColourId, tl::accent);
-	setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::black);
-	setColour(juce::ComboBox::textColourId, tl::accent);
+	setColour(juce::PopupMenu::highlightedTextColourId, tl::ink);
+	setColour(juce::ComboBox::textColourId, tl::ink);
 	setColour(juce::Slider::textBoxTextColourId, tl::ink);
 	setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
 	setColour(juce::TextButton::textColourOffId, tl::ink);
-	setColour(juce::TextButton::textColourOnId, juce::Colours::black);
+	setColour(juce::TextButton::textColourOnId, tl::ink);
 }
 
 void EditorLook::drawRotarySlider(juce::Graphics &g, int x, int y, int w, int h, float pos, float start, float end,
@@ -168,8 +168,8 @@ void Control::paint(juce::Graphics &g)
 EditorPanel::EditorPanel(Matrix1000Processor &p) : m_proc(p)
 {
 	setLookAndFeel(&m_look);
-	m_icon = svg(Matrix1000Panel::tl_icon_yellow_svg, Matrix1000Panel::tl_icon_yellow_svgSize);
-	m_word = svg(Matrix1000Panel::tl_wordmark_yellow_svg, Matrix1000Panel::tl_wordmark_yellow_svgSize);
+	m_icon = svg(Matrix1000Panel::tl_icon_white_svg, Matrix1000Panel::tl_icon_white_svgSize);
+	m_word = svg(Matrix1000Panel::tl_wordmark_white_svg, Matrix1000Panel::tl_wordmark_white_svgSize);
 	build();
 	addAndMakeVisible(m_read);
 	addAndMakeVisible(m_about);

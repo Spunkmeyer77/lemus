@@ -13,8 +13,9 @@
 namespace matrix1000 {
 
 namespace tl {
-inline const juce::Colour bg{0xff131417}, panel{0xff1c1e23}, box{0xff23262c}, line{0xff343842}, accent{0xffffdc12},
-	ink{0xffe8eaee}, dim{0xff8d94a0}, knob{0xff2c3038}, knobTop{0xff3b404a};
+// The Matrix-1000's own colours (docs/panel.json): black face, white legends, Oberheim blue.
+inline const juce::Colour bg{0xff1c1c1f}, panel{0xff0e0e10}, box{0xff141416}, line{0xff2b2b2e}, accent{0xff3b6ccc},
+	ink{0xffe9e9e6}, dim{0xff9a9a96}, knob{0xff2b2b2e}, knobTop{0xff3a3a3e};
 }
 
 class EditorLook : public juce::LookAndFeel_V4 {
