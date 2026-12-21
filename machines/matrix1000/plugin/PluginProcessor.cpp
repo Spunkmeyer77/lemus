@@ -165,6 +165,22 @@ void Matrix1000Processor::loadPatch(const matrix1000::presets::Patch &p)
 	m_readAt = juce::Time::getMillisecondCounter() + 400; // the knobs follow
 }
 
+void Matrix1000Processor::selectUnitPatch(int number)
+{
+	if (number < 0 || number > 999)
+		return;
+	queueTimed({0xf0, 0x10, 0x06, 0x0a, uint8_t(number / 100), 0xf7}, 0.03);
+	std::vector<uint8_t> pc;
+	for (int ch = 0; ch < 16; ++ch) {
+		pc.push_back(uint8_t(0xc0 | ch));
+		pc.push_back(uint8_t(number % 100));
+	}
+	queueTimed(std::move(pc), 0.15);
+	queueTimed({0xf0, 0x10, 0x06, 0x0c, 0xf7}, 0.03); // bank unlocked again, as after a librarian
+	m_lastEditMs = 0;
+	m_readAt = juce::Time::getMillisecondCounter() + 450; // the knobs follow
+}
+
 void Matrix1000Processor::storePatch(int slot, const matrix1000::presets::Patch &p)
 {
 	if (slot < 0 || slot > 199)

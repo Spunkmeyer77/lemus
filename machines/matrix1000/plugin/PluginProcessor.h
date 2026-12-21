@@ -75,6 +75,10 @@ public:
 	matrix1000::presets::Library &library() { return m_library; }
 	// A patch into the unit's edit buffer (as an editor sends it); the knobs follow.
 	void loadPatch(const matrix1000::presets::Patch &p);
+	// Patch 000-999 selected on the unit itself, as a program change does: Set Bank, then Program
+	// Change (sent on all 16 channels, so it reaches the unit whatever its MIDI channel). The display
+	// shows the number and the knobs follow.
+	void selectUnitPatch(int number);
 	// A patch into memory slot 000-199, as a librarian stores it (Set Bank, the patch, bank unlocked).
 	void storePatch(int slot, const matrix1000::presets::Patch &p);
 	// The patch in the edit buffer, read fresh from the unit, to `done` on the message thread.

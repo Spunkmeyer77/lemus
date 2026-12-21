@@ -242,8 +242,12 @@ void PresetsPage::load(int row)
 		status("This patch hasn't been read from the unit yet: press SCAN UNIT.");
 		return;
 	}
-	const Patch &p = r.library ? lib.entries()[size_t(r.index)].patch : lib.unitPatches[size_t(r.index)];
-	m_proc.loadPatch(p);
+	// A unit patch is selected on the unit (its display shows the number); a library preset goes into
+	// the edit buffer, as an editor sends it.
+	if (r.library)
+		m_proc.loadPatch(lib.entries()[size_t(r.index)].patch);
+	else
+		m_proc.selectUnitPatch(r.index);
 	m_proc.currentPreset = r.library ? r.index : -1;
 	m_proc.currentUnitPatch = r.library ? -1 : r.index;
 	m_proc.currentName = (r.library ? "" : juce::String(r.index).paddedLeft('0', 3) + "  ") + nameOf(r);
