@@ -202,7 +202,7 @@ void PresetsPage::paintCell(juce::Graphics &g, int row, int column, int w, int h
 	switch (column) {
 		case ColFav:
 			text = favourite(r) ? juce::String::fromUTF8("\xe2\x98\x85") : juce::String::fromUTF8("\xe2\x98\x86");
-			colour = favourite(r) ? tl::accent.brighter(0.4f) : tl::dim;
+			colour = favourite(r) ? juce::Colour(0xff4f9bff) : tl::dim; // a bright Oberheim blue
 			break;
 		case ColNo: text = r.library ? "-" : juce::String(r.index).paddedLeft('0', 3); colour = tl::dim; break;
 		case ColName: text = nameOf(r); break;
@@ -211,7 +211,7 @@ void PresetsPage::paintCell(juce::Graphics &g, int row, int column, int w, int h
 		default: break;
 	}
 	g.setColour(colour);
-	g.setFont(font(13.0f, column == ColName));
+	g.setFont(font(column == ColFav ? 17.0f : 13.0f, column == ColName));
 	g.drawText(text, 6, 0, w - 8, h, column == ColFav ? juce::Justification::centred : juce::Justification::centredLeft);
 }
 
