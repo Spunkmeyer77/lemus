@@ -206,6 +206,13 @@ manual = [
 history = [
     chapter('Update History',
             P('UNIT 1000 by Transistor Labs. Newest version first.'),
+            Paragraph('Version 1.0.1', h2),
+            P('\u2022 Knob edits no longer lag: only the latest value of each knob is sent, one at a time, after your '
+              'notes.<br/>'
+              '\u2022 Notes from your keyboard are no longer held back: the editor no longer reads the patch on a timer, '
+              'only after a patch change or READ PATCH.<br/>'
+              '\u2022 New user manual, with real-time control through the modulation matrix, the ROMs and Oberheim '
+              'history.'),
             Paragraph('Version 1.0.0', h2),
             P('\u2022 First release.<br/>'
               '\u2022 Editing panel under the Matrix-1000 face with every sound parameter of the patch: DCO 1, DCO 2, '

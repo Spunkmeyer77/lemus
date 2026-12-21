@@ -218,8 +218,23 @@ int main(int argc, char **argv)
 		auto *panel = dynamic_cast<matrix1000::EditorPanel *>(ed->getChildComponent(1));
 		const juce::File dir = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
 		dir.createDirectory();
-		for (int page = 0; page < 5 && panel != nullptr; ++page) {
-			panel->showPageForTests(page);
+		// Page 6: the manual's example, the mod wheel (Lever 2) on bus 1 sweeping VCF Freq.
+		auto set = [&](const char *id, float v) {
+			if (auto *q = dynamic_cast<juce::RangedAudioParameter *>(p.params().getParameter(id)))
+				q->setValueNotifyingHost(q->convertTo0to1(v));
+		};
+		for (int page = 0; page < 6 && panel != nullptr; ++page) {
+			if (page == 5) {
+				while (panel->aboutShownForTests())
+					panel->showPageForTests(4); // About closed again
+				set("mod1_src", 19.0f);
+				set("mod1_amt", 45.0f);
+				set("mod1_dst", 9.0f);
+				set("vcf_freq", 30.0f);
+				panel->showPageForTests(3);
+			}
+			if (page < 5)
+				panel->showPageForTests(page);
 			const auto image = ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
 			juce::FileOutputStream out(dir.getChildFile("editor-page" + juce::String(page + 1) + ".png"));
 			out.setPosition(0);

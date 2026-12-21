@@ -56,6 +56,7 @@ public:
 	void paintOverChildren(juce::Graphics &) override;
 	void resized() override;
 	void mouseDown(const juce::MouseEvent &) override;
+	bool aboutShownForTests() const { return m_showAbout; }
 	void showPageForTests(int page) // 0-3 the pages, 4 the About box
 	{
 		if (page < 4)
