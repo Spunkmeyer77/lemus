@@ -4,6 +4,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "PresetsPage.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -58,9 +59,9 @@ public:
 	void mouseDown(const juce::MouseEvent &) override;
 	void mouseMove(const juce::MouseEvent &) override;
 	bool aboutShownForTests() const { return m_showAbout; }
-	void showPageForTests(int page) // 0-4 the pages, 5 the About box
+	void showPageForTests(int page) // 0-5 the pages, 6 the About box
 	{
-		if (page < 5)
+		if (page < 6)
 			showPage(page);
 		else
 			m_about.onClick();
@@ -90,6 +91,10 @@ private:
 	std::vector<Page> m_pages;
 	int m_page = 0;
 	juce::TextButton m_read{"READ PATCH"}, m_about{"ABOUT"};
+	// PRESETS page and the header's preset display
+	std::unique_ptr<PresetsPage> m_presets;
+	juce::TextButton m_prev{juce::String::fromUTF8("\xe2\x97\x80")}, m_next{juce::String::fromUTF8("\xe2\x96\xb6")};
+	juce::Rectangle<int> m_presetName;
 	// RANDOM page
 	std::vector<std::unique_ptr<juce::TextButton>> m_rSections;
 	juce::Slider m_rAmount{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow};

@@ -149,6 +149,124 @@ bool Matrix1000Processor::sendOneEdit(matrix1000::Machine &m, bool request)
 	return false;
 }
 
+// ---- PRESETS -------------------------------------------------------------------------------------
+
+void Matrix1000Processor::queueTimed(std::vector<uint8_t> bytes, double gap)
+{
+	const juce::SpinLock::ScopedLockType l(m_queueLock);
+	m_script.push_back({std::move(bytes), gap});
+}
+
+void Matrix1000Processor::loadPatch(const matrix1000::presets::Patch &p)
+{
+	// 275 bytes: 88 ms at MIDI speed, and a moment for the firmware to set the voices.
+	queueTimed(matrix1000::presets::sysex(p, 0x0d, 0), 0.12);
+	m_lastEditMs = 0;
+	m_readAt = juce::Time::getMillisecondCounter() + 400; // the knobs follow
+}
+
+void Matrix1000Processor::storePatch(int slot, const matrix1000::presets::Patch &p)
+{
+	if (slot < 0 || slot > 199)
+		return;
+	// As a librarian sends it (core/warm.cpp, the factory banks): Set Bank, the patch, bank unlocked.
+	queueTimed({0xf0, 0x10, 0x06, 0x0a, uint8_t(slot / 100), 0xf7}, 0.05);
+	queueTimed(matrix1000::presets::sysex(p, 0x01, uint8_t(slot % 100)), 0.1);
+	queueTimed({0xf0, 0x10, 0x06, 0x0c, 0xf7}, 0.05);
+	m_library.unitPatches[size_t(slot)] = p;
+	m_library.unitKnown[size_t(slot)] = true;
+	m_library.unitNames[size_t(slot)] = matrix1000::presets::nameOf(p);
+	m_library.saveUnit();
+}
+
+void Matrix1000Processor::fetchPatch(std::function<void(const matrix1000::presets::Patch &)> done)
+{
+	m_onDump = std::move(done);
+	readPatch();
+}
+
+void Matrix1000Processor::scanUnit()
+{
+	if (!m_romOk || m_scanning.load() || m_warming.load())
+		return;
+	if (m_scanThread.joinable())
+		m_scanThread.join();
+	const auto r = ram();
+	if (r.empty())
+		return;
+	m_scanning = true;
+	m_cancelScan = false;
+	m_scanProgress = 0.0f;
+	// A copy of the unit, run without its voices: Set Bank, then a request for each patch (F0 10 06 04
+	// 01 <n> F7), its answer read off MIDI OUT. The unit that plays is not touched.
+	m_scanThread = std::thread([this, r] {
+		auto copy = newMachine(&r);
+		auto result = std::make_shared<std::array<std::pair<bool, matrix1000::presets::Patch>, 1000>>();
+		if (copy) {
+			constexpr double kRate = 48000;
+			constexpr int kBlock = 256;
+			copy->prepare(kRate);
+			auto wait = [&](double seconds) {
+				for (double t = 0; t < seconds; t += kBlock / kRate)
+					copy->idle(kBlock);
+			};
+			auto send = [&](std::initializer_list<uint8_t> bytes) {
+				for (const auto b : bytes)
+					copy->board().midiIn(b);
+			};
+			wait(0.3);
+			copy->board().midiOut().clear();
+			std::vector<uint8_t> msg;
+			for (int n = 0; n < 1000 && !m_cancelScan.load(); ++n) {
+				if (n % 100 == 0) {
+					send({0xf0, 0x10, 0x06, 0x0a, uint8_t(n / 100), 0xf7});
+					wait(0.05);
+					copy->board().midiOut().clear();
+				}
+				send({0xf0, 0x10, 0x06, 0x04, 0x01, uint8_t(n % 100), 0xf7});
+				msg.clear();
+				bool got = false;
+				for (double t = 0; t < 0.4 && !got; t += kBlock / kRate) {
+					copy->idle(kBlock);
+					for (const auto b : copy->board().midiOut()) {
+						if (b == 0xf0)
+							msg.clear();
+						if (b < 0xf8)
+							msg.push_back(b);
+						if (b == 0xf7 && !msg.empty() && msg[0] == 0xf0) {
+							matrix1000::presets::Patch p;
+							if (matrix1000::presets::parse(msg.data(), msg.size(), p)) {
+								(*result)[size_t(n)] = {true, p};
+								got = true;
+							}
+							msg.clear();
+						}
+					}
+					copy->board().midiOut().clear();
+				}
+				m_scanProgress = float(n + 1) / 1000.0f;
+			}
+		}
+		const bool cancelled = m_cancelScan.load();
+		juce::MessageManager::callAsync([this, alive = m_alive, result, cancelled] {
+			if (!*alive)
+				return;
+			if (!cancelled) {
+				for (int n = 0; n < 1000; ++n)
+					if ((*result)[size_t(n)].first) {
+						m_library.unitKnown[size_t(n)] = true;
+						m_library.unitPatches[size_t(n)] = (*result)[size_t(n)].second;
+						m_library.unitNames[size_t(n)] = matrix1000::presets::nameOf((*result)[size_t(n)].second);
+					}
+				m_library.saveUnit();
+			}
+			m_scanning = false;
+			if (onPresetChanged)
+				onPresetChanged();
+		});
+	});
+}
+
 // ---- RANDOM --------------------------------------------------------------------------------------
 
 namespace {
@@ -303,6 +421,11 @@ void Matrix1000Processor::timerCallback()
 			const juce::SpinLock::ScopedLockType l(m_dumpLock);
 			b = m_dump;
 		}
+		if (m_onDump) {
+			auto done = std::move(m_onDump);
+			m_onDump = nullptr;
+			done(b);
+		}
 		// A dump that crossed an edit in flight would put the knob back: skip it, the next one counts.
 		if (nowMs() - m_lastEditMs.load() > 600) {
 			const juce::ScopedValueSetter<bool> s(m_syncing, true);
@@ -380,6 +503,10 @@ Matrix1000Processor::Matrix1000Processor(const juce::MemoryBlock *os, const juce
 Matrix1000Processor::~Matrix1000Processor()
 {
 	stopTimer();
+	*m_alive = false;
+	m_cancelScan = true;
+	if (m_scanThread.joinable())
+		m_scanThread.join();
 	m_cancelWarm = true;
 	if (m_warmThread.joinable())
 		m_warmThread.join();
@@ -612,7 +739,22 @@ void Matrix1000Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::M
 	run(n);
 	// UNIT 1000: knob edits after the host's MIDI, one at a time (sendPendingEdit).
 	m_editGap = juce::jmax(0, m_editGap - n);
-	sendPendingEdit(m);
+	m_scriptWait = juce::jmax(0, m_scriptWait - n);
+	bool scripted = false;
+	{
+		const juce::SpinLock::ScopedTryLockType l(m_queueLock);
+		if (l.isLocked() && !m_script.empty()) {
+			scripted = true;
+			if (m_scriptWait == 0 && m.board().midiInPending() == 0) {
+				for (const auto b : m_script.front().bytes)
+					m.board().midiIn(b);
+				m_scriptWait = int(m_script.front().gap * m_rate);
+				m_script.pop_front();
+			}
+		}
+	}
+	if (!scripted && m_scriptWait == 0)
+		sendPendingEdit(m);
 	for (int c = 1; c < buffer.getNumChannels(); ++c)
 		buffer.copyFrom(c, 0, buffer, 0, 0, n); // the unit's one output on both sides
 	m_asleep.store(m.asleep(), std::memory_order_relaxed);

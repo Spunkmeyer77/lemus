@@ -23,6 +23,8 @@ set(MATRIX1000_PLUGIN_SOURCES
   ${MATRIX1000_DIR}/plugin/HardwareView.cpp
   ${MATRIX1000_DIR}/plugin/Fonts.cpp
   ${MATRIX1000_DIR}/plugin/EditorPanel.cpp
+  ${MATRIX1000_DIR}/plugin/Presets.cpp
+  ${MATRIX1000_DIR}/plugin/PresetsPage.cpp
 )
 set(MATRIX1000_PLUGIN_INCLUDES ${MATRIX1000_DIR}/plugin ${LEMUS_ROOT_DIR} ${LEMUS_MACHINES_DIR})
 set_source_files_properties(${MATRIX1000_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${MATRIX1000_PLUGIN_INCLUDES}")
@@ -30,7 +32,7 @@ set_source_files_properties(${MATRIX1000_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRE
 lemus_machine(matrix1000 instrument)
 # Transistor Labs fork: UNIT 1000, the ob-poly-1000 engine with a full editor. Its own company,
 # manufacturer code, bundle ID and plugin code, so it installs beside Lemus's ob-poly-1000.
-lemus_plugin(matrix1000 NAME "UNIT 1000" CODE Ut1k VERSION 1.0.2 STANDALONE MIDI_OUT
+lemus_plugin(matrix1000 NAME "UNIT 1000" CODE Ut1k VERSION 1.1.0 STANDALONE MIDI_OUT
   COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.unit1000"
   DESCRIPTION "Oberheim Matrix-1000 emulation (Lemus ob-poly-1000 engine) with a full parameter editor. Not affiliated with Oberheim.")
 # The editor panel shows the plugin's version (the same in the plugin and the tools).

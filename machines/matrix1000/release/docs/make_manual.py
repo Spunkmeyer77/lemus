@@ -15,7 +15,7 @@ GREY = colors.HexColor('#5b616c'); RED = colors.HexColor('#c2363a'); LIGHT = col
 W, H = A4
 CW = W - 36 * mm
 
-for i in range(1, 8):
+for i in range(1, 9):
     Image.open(f'{SHOTS}/editor-page{i}.png').crop((0, 150, 1255, 562)).save(f'panel{i}.png')
 Image.open(f'{SHOTS}/editor-page1.png').crop((0, 0, 1255, 150)).save('face.png')
 Image.open(f'{SHOTS}/editor-page1.png').save('full.png')
@@ -255,10 +255,10 @@ story += chapter('ROM Disclaimer',
 story += chapter('The Editor',
     img('panel1.png'),
     table([['Part', 'What it does'],
-           ['Pages', 'DCO / VCF, ENVELOPES, LFO / MISC and MATRIX: the four groups of parameters. RANDOM: the randomizer'],
+           ['Pages', 'DCO / VCF, ENVELOPES, LFO / MISC and MATRIX: the four groups of parameters. RANDOM: the randomizer. PRESETS: names, favourites, saving and SysEx'],
            ['Logo', 'Click the Transistor Labs logo to visit the Transistor Labs store'],
-           ['READ PATCH', 'Reads the patch in the unit\u2019s edit buffer into the knobs. The editor also does this by '
-                          'itself after a patch change'],
+           ['Preset display', 'The name of the preset you loaded, with its arrow buttons to step through the PRESETS list from '
+                              'any page'],
            ['ABOUT', 'Version, credits and links'],
            ['Version', 'The version number is shown next to the name'],
            ['Knobs', 'Drag up or down; double-click for the default. Signed amounts show their sign and fill from the '
@@ -327,6 +327,37 @@ story += chapter('Random',
            'edit, a random sound lives in the edit buffer: your DAW project saves it.', small)],
         title='Good to know'))
 
+story += chapter('Presets',
+    img('panel6.png'),
+    P('The Matrix-1000 stores an 8-character name in every patch, but has no screen to show it. The PRESETS page '
+      'shows those names, and adds your own library of presets with long names, categories and favourites.'),
+    table([['Part', 'What it does'],
+           ['ALL / UNIT / MY PRESETS / FAVOURITES', 'Which presets the list shows. UNIT: the unit\u2019s 1000 patches '
+                                                   '(000-199 its memory, 200-999 its ROM). MY PRESETS: the ones you saved or imported'],
+           ['Search', 'Finds presets by name, category or patch number'],
+           ['Star', 'Click the star in the list (or FAVOURITE) to mark a favourite'],
+           ['Click a preset', 'Loads it into the edit buffer; the knobs follow'],
+           ['Preset name / 8 CHARS', 'The long name for your library, and the 8-character name stored inside the patch '
+                                     '(what a Matrix-6 would show)'],
+           ['SAVE AS NEW', 'Saves the sound you hear to My presets, with the name, category and favourite set above'],
+           ['OVERWRITE / APPLY / DELETE', 'Replace the selected preset with the sound you hear, change its name, '
+                                          'category or favourite, or remove it (click twice to confirm)'],
+           ['STORE TO UNIT', 'Stores the sound you hear into the unit\u2019s memory, slot 000-199 (click twice to '
+                             'confirm). Your DAW project saves the unit\u2019s memory'],
+           ['LOAD SYSEX', 'Imports a .syx file of Matrix-1000 or Matrix-6 single patches into My presets'],
+           ['EXPORT SYX', 'Saves the sound you hear as a .syx file that also loads into a real Matrix-1000 or Matrix-6'],
+           ['SCAN UNIT', 'Reads the names of the unit\u2019s 1000 patches again (after storing patches from elsewhere)'],
+           ['READ PATCH', 'Reads the patch in the edit buffer into the knobs']],
+          [44 * mm, CW - 44 * mm]),
+    box([P('The first time you open PRESETS, UNIT 1000 reads the names of the unit\u2019s 1000 patches. It does this '
+           'on a hidden copy of the unit, so the sound you play is not interrupted, and keeps the result on your '
+           'computer. My presets are .syx files in the Transistor Labs folder: on macOS '
+           '<font name="Courier">~/Library/Application Support/Transistor Labs/UNIT 1000/Presets</font>, on Windows '
+           '<font name="Courier">%APPDATA%\\Transistor Labs\\UNIT 1000\\Presets</font>.', small),
+         P('Thousands of free Matrix-6 and Matrix-1000 patches are available online as .syx files: LOAD SYSEX brings '
+           'them in with their names.', small)],
+        title='Good to know'))
+
 story += chapter('Real-Time Control and Sweeps',
     P('On the real Matrix-1000, editing messages from a computer are slow: the unit reacts to them in steps, never '
       'smoothly. UNIT 1000 runs the real firmware, so the editor\u2019s knobs behave the same way. They are perfect '
@@ -340,7 +371,7 @@ story += chapter('Real-Time Control and Sweeps',
       '2. On the MATRIX page, pick a free bus: <b>Source</b> = Lever 2 (the mod wheel), <b>Destination</b> = VCF Freq.'
       '<br/>3. Set the <b>Amount</b>: positive opens the filter as you push the wheel, negative closes it.<br/>'
       '4. Move the mod wheel, or record or draw it in your DAW.'),
-    img('panel7.png'),
+    img('panel8.png'),
     box([P('In the source list, <b>Lever 1 (Bend)</b> is the pitch bend wheel and <b>Lever 2 (Mod Wheel)</b> the mod wheel; <b>Pressure (Aftertouch)</b> is aftertouch. <b>Pedal 1/2</b>, <b>Lever 3</b> and '
            '<b>Pressure</b> (aftertouch) work the same way. If the mod wheel also makes vibrato, set the DCOs\u2019 '
            '<b>Levers</b> to Off or Bend.', small),

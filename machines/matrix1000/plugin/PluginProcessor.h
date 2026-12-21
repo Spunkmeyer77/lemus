@@ -12,6 +12,10 @@
 
 #include "host/Artwork.h"
 #include "EditParams.h"
+#include "Presets.h"
+
+#include <deque>
+#include <functional>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -66,6 +70,23 @@ public:
 	// UNIT 1000: read the patch in the edit buffer back into the knobs now (also done on its own
 	// after a patch change and every so often while nothing is being edited).
 	void readPatch();
+
+	// PRESETS (message thread). The library: the user's presets and what the unit holds.
+	matrix1000::presets::Library &library() { return m_library; }
+	// A patch into the unit's edit buffer (as an editor sends it); the knobs follow.
+	void loadPatch(const matrix1000::presets::Patch &p);
+	// A patch into memory slot 000-199, as a librarian stores it (Set Bank, the patch, bank unlocked).
+	void storePatch(int slot, const matrix1000::presets::Patch &p);
+	// The patch in the edit buffer, read fresh from the unit, to `done` on the message thread.
+	void fetchPatch(std::function<void(const matrix1000::presets::Patch &)> done);
+	// Reads all 1000 patches from a copy of the unit, off the audio (the sound isn't touched).
+	void scanUnit();
+	bool scanning() const { return m_scanning.load(); }
+	float scanProgress() const { return m_scanProgress.load(); }
+	// The library entry last loaded or saved (-1: none) and the unit patch (-1: none), for the header.
+	int currentPreset = -1, currentUnitPatch = -1;
+	juce::String currentName;
+	std::function<void()> onPresetChanged; // the editor's: the header's name
 
 	// The RANDOM page. sections: bits of RandomSection; amount 0-1 (0: nothing changes, 1: a new
 	// patch); playable: keep the sound audible and usable. The knobs move (the host sees it), and the
@@ -161,7 +182,21 @@ private:
 	int m_editGap = 0;                          // audio thread: samples to wait before the next edit
 	void sendPendingEdit(matrix1000::Machine &m);
 	bool sendOneEdit(matrix1000::Machine &m, bool request); // true: something went out
-	std::atomic<int> m_burst{0};                // blocks left in which edits go out back to back (RANDOM)
+	std::atomic<int> m_burst{0};
+	// Timed messages for the unit (patch loads and stores): each waits `gap` seconds after the last.
+	struct Timed {
+		std::vector<uint8_t> bytes;
+		double gap;
+	};
+	std::deque<Timed> m_script; // under m_queueLock
+	int m_scriptWait = 0;       // audio thread
+	void queueTimed(std::vector<uint8_t> bytes, double gap);
+	matrix1000::presets::Library m_library;
+	std::function<void(const matrix1000::presets::Patch &)> m_onDump;
+	std::thread m_scanThread;
+	std::atomic<bool> m_scanning{false}, m_cancelScan{false};
+	std::atomic<float> m_scanProgress{0.0f};
+	std::shared_ptr<std::atomic<bool>> m_alive = std::make_shared<std::atomic<bool>>(true);                // blocks left in which edits go out back to back (RANDOM)
 	std::vector<std::pair<juce::String, float>> m_beforeRandom; // message thread: values before the last roll
 	juce::Random m_random;
 	juce::SpinLock m_dumpLock;

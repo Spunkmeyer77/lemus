@@ -223,17 +223,17 @@ int main(int argc, char **argv)
 			if (auto *q = dynamic_cast<juce::RangedAudioParameter *>(p.params().getParameter(id)))
 				q->setValueNotifyingHost(q->convertTo0to1(v));
 		};
-		for (int page = 0; page < 7 && panel != nullptr; ++page) {
-			if (page == 6) {
+		for (int page = 0; page < 8 && panel != nullptr; ++page) {
+			if (page == 7) {
 				while (panel->aboutShownForTests())
-					panel->showPageForTests(5); // About closed again
+					panel->showPageForTests(6); // About closed again
 				set("mod1_src", 19.0f);
 				set("mod1_amt", 45.0f);
 				set("mod1_dst", 9.0f);
 				set("vcf_freq", 30.0f);
 				panel->showPageForTests(3);
 			}
-			if (page < 6)
+			if (page < 7)
 				panel->showPageForTests(page);
 			const auto image = ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
 			juce::FileOutputStream out(dir.getChildFile("editor-page" + juce::String(page + 1) + ".png"));

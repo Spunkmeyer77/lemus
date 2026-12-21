@@ -123,7 +123,7 @@ void EditorLook::drawButtonBackground(juce::Graphics &g, juce::Button &b, const 
 	g.drawRoundedRectangle(r, 5.0f, 1.0f);
 }
 
-juce::Font EditorLook::getTextButtonFont(juce::TextButton &b, int) { return font(b.getProperties()["primary"] ? 17.0f : 12.5f, true); }
+juce::Font EditorLook::getTextButtonFont(juce::TextButton &b, int) { return font(b.getProperties()["big"] ? 17.0f : 12.5f, true); }
 
 // ================================================================== a control
 
@@ -179,8 +179,18 @@ EditorPanel::EditorPanel(Matrix1000Processor &p) : m_proc(p)
 	m_icon = svg(Matrix1000Panel::tl_icon_white_svg, Matrix1000Panel::tl_icon_white_svgSize);
 	m_word = svg(Matrix1000Panel::tl_wordmark_white_svg, Matrix1000Panel::tl_wordmark_white_svgSize);
 	build();
-	addAndMakeVisible(m_read);
 	addAndMakeVisible(m_about);
+	addAndMakeVisible(m_prev);
+	addAndMakeVisible(m_next);
+	m_prev.setTooltip("Previous preset");
+	m_next.setTooltip("Next preset");
+	m_prev.onClick = [this] { m_presets->step(-1); };
+	m_next.onClick = [this] { m_presets->step(1); };
+	m_proc.onPresetChanged = [this] {
+		repaint(m_presetName);
+		if (m_presets->isVisible())
+			m_presets->refresh();
+	};
 	m_read.setTooltip("Read the patch in the edit buffer into the knobs");
 	m_read.onClick = [this] { m_proc.readPatch(); };
 	m_about.onClick = [this] {
@@ -201,7 +211,11 @@ void EditorPanel::mouseMove(const juce::MouseEvent &e)
 	                                                                     : juce::MouseCursor::NormalCursor);
 }
 
-EditorPanel::~EditorPanel() { setLookAndFeel(nullptr); }
+EditorPanel::~EditorPanel()
+{
+	m_proc.onPresetChanged = nullptr;
+	setLookAndFeel(nullptr);
+}
 
 void EditorPanel::build()
 {
@@ -224,8 +238,11 @@ void EditorPanel::build()
 		page.sections.push_back(std::move(s));
 	};
 
-	m_pages.resize(5);
+	m_pages.resize(6);
 	m_pages[4].name = "RANDOM";
+	m_pages[5].name = "PRESETS";
+	m_presets = std::make_unique<PresetsPage>(m_proc);
+	addChildComponent(*m_presets);
 	m_pages[0].name = "DCO / VCF";
 	section(m_pages[0], "DCO 1", 4, {"dco1_freq", "dco1_shape", "dco1_pw", "dco1_wave", "dco1_lfo1", "dco1_pwlfo2", "dco1_sync",
 	                                  "dco1_levers", "dco1_porta", "dco1_click"});
@@ -292,6 +309,7 @@ void EditorPanel::showPage(int i)
 				c->setVisible(k == i);
 	}
 	showRandom(i == 4);
+	m_presets->setVisible(i == 5);
 	resized();
 	repaint();
 }
@@ -334,6 +352,7 @@ void EditorPanel::buildRandom()
 	};
 	m_rUndo.setEnabled(m_proc.canUndoRandom());
 	m_rRoll.getProperties().set("primary", true);
+	m_rRoll.getProperties().set("big", true);
 	addChildComponent(m_rRoll);
 	addChildComponent(m_rUndo);
 }
@@ -374,18 +393,25 @@ void EditorPanel::layoutRandom()
 void EditorPanel::resized()
 {
 	// Header: brand left, page tabs centred, READ PATCH and ABOUT right.
-	constexpr int tabW = 104, tabH = 28;
-	const int tabsW = int(m_pages.size()) * tabW + (int(m_pages.size()) - 1) * 6;
-	int x = (kWidth - tabsW) / 2;
+	constexpr int tabW = 92, tabH = 28;
+	int x = 352;
 	for (auto &pg : m_pages) {
 		pg.tab->setBounds(x, (kHeader - tabH) / 2, tabW, tabH);
 		x += tabW + 6;
 	}
-	m_about.setBounds(kWidth - 14 - 84, (kHeader - tabH) / 2, 84, tabH);
-	m_read.setBounds(m_about.getX() - 8 - 112, (kHeader - tabH) / 2, 112, tabH);
+	// right: the preset display (arrows and name), ABOUT
+	m_about.setBounds(kWidth - 12 - 70, (kHeader - tabH) / 2, 70, tabH);
+	m_next.setBounds(m_about.getX() - 10 - 28, (kHeader - tabH) / 2, 28, tabH);
+	m_presetName = {x + 8 + 28 + 4, (kHeader - tabH) / 2, m_next.getX() - 4 - (x + 8 + 28 + 4), tabH};
+	m_prev.setBounds(x + 8, (kHeader - tabH) / 2, 28, tabH);
+	m_read.setVisible(false); // on the PRESETS page now
 
 	if (m_page == 4) {
 		layoutRandom();
+		return;
+	}
+	if (m_page == 5) {
+		m_presets->setBounds(0, kHeader, kWidth, kHeight - kHeader);
 		return;
 	}
 	// Body: the page's sections left to right, wrapping, centred as a block both ways.
@@ -453,6 +479,15 @@ void EditorPanel::paint(juce::Graphics &g)
 	g.setColour(tl::dim);
 	g.setFont(font(12.0f));
 	g.drawText("v" MATRIX_EDITOR_VERSION, 290, 0, 60, kHeader, juce::Justification::centredLeft);
+	// the preset display: like the unit's own, a dark window with the name
+	g.setColour(juce::Colour(0xff0d0707));
+	g.fillRoundedRectangle(m_presetName.toFloat(), 4.0f);
+	g.setColour(tl::line);
+	g.drawRoundedRectangle(m_presetName.toFloat().reduced(0.5f), 4.0f, 1.0f);
+	g.setColour(m_proc.currentName.isNotEmpty() ? juce::Colour(0xffe8524f) : tl::dim);
+	g.setFont(font(13.0f, true));
+	g.drawFittedText(m_proc.currentName.isNotEmpty() ? m_proc.currentName : juce::String("no preset loaded"),
+	                 m_presetName.reduced(8, 0), juce::Justification::centred, 1, 0.8f);
 
 	if (m_page == 4) {
 		const std::pair<juce::Rectangle<int>, const char *> boxes[] = {
@@ -492,7 +527,7 @@ void EditorPanel::paintOverChildren(juce::Graphics &g)
 	if (!m_proc.patchKnown() && !m_showAbout) {
 		g.setColour(tl::dim);
 		g.setFont(font(11.0f));
-		g.drawText("reading patch...", m_read.getX() - 130, 0, 120, kHeader, juce::Justification::centredRight);
+		g.drawText("reading patch...", m_presetName.withY(kHeader - 13).withHeight(12), juce::Justification::centred);
 	}
 	if (!m_showAbout)
 		return;

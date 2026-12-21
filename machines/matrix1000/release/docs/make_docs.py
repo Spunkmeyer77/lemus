@@ -206,6 +206,13 @@ manual = [
 history = [
     chapter('Update History',
             P('UNIT 1000 by Transistor Labs. Newest version first.'),
+            Paragraph('Version 1.1.0', h2),
+            P('\u2022 New PRESETS page: the names of the unit\u2019s 1000 patches, read from the unit; My presets library '
+              'with long names, categories and favourites; search; save, overwrite, rename and delete.<br/>'
+              '\u2022 LOAD SYSEX imports Matrix-1000 and Matrix-6 .syx files; EXPORT SYX saves the current sound as .syx.<br/>'
+              '\u2022 STORE TO UNIT stores the current sound into the unit\u2019s memory (000-199).<br/>'
+              '\u2022 Preset display with arrow buttons in the header; READ PATCH moved to the PRESETS page.<br/>'
+              '\u2022 User manual updated.'),
             Paragraph('Version 1.0.2', h2),
             P('\u2022 New RANDOM page: randomize all or part of the patch, with Amount, Keep it playable and UNDO.<br/>'
               '\u2022 Matrix sources now read Lever 1 (Bend), Lever 2 (Mod Wheel) and Pressure (Aftertouch).<br/>'
