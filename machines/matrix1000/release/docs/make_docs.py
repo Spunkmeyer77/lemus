@@ -206,6 +206,10 @@ manual = [
 history = [
     chapter('Update History',
             P('UNIT 1000 by Transistor Labs. Newest version first.'),
+            Paragraph('Version 1.1.1', h2),
+            P('\u2022 Unit patches chosen in PRESETS are now selected on the unit itself, so its display shows the patch '
+              'number.<br/>'
+              '\u2022 Favourite stars are brighter blue and larger.'),
             Paragraph('Version 1.1.0', h2),
             P('\u2022 New PRESETS page: the names of the unit\u2019s 1000 patches, read from the unit; My presets library '
               'with long names, categories and favourites; search; save, overwrite, rename and delete.<br/>'
