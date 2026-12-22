@@ -1,7 +1,7 @@
 # UNIT XP (Transistor Labs fork of Lemus's ob-poly-xp): macOS and Windows builds.
 # Runs only when started by hand (Actions > UNIT XP > Run workflow, or
 #   gh workflow run unitxp.yml --ref xpander-editor -f tag=unitxp-v1.0.0).
-# With a tag it also publishes a GitHub Release with the installers, the plugin zips and the PDFs.
+# With a tag it also publishes a GitHub Release with the installers, the plugin zips and the update history.
 name: UNIT XP
 
 on:
@@ -83,7 +83,7 @@ jobs:
           & $iscc "/DAppVersion=$env:VERSION" "machines\xpander\release\UNITXP.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path "build\plugin_xpander_artefacts\Release\VST3\UNIT XP.vst3" -DestinationPath "dist\UNIT-XP-$env:VERSION-Windows-VST3.zip"
-      - name: The manual and the update history
+      - name: The update history
         run: cp machines/xpander/release/docs/*.pdf dist/
       - uses: actions/upload-artifact@v4
         with:
@@ -108,4 +108,5 @@ jobs:
           tag_name: ${{ inputs.tag }}
           target_commitish: ${{ github.sha }}
           name: UNIT XP ${{ inputs.tag }}
-          body: "UNIT XP by Transistor Labs: the Lemus ob-poly-xp Oberheim Xpander emulation with a full parameter editor. macOS: the .pkg installer; Windows: the Setup.exe. The manual and the update history are attached. Uses the same ROM files as ob-poly-xp. AGPL-3.0, source in this repository."
+          prerelease: ${{ contains(inputs.tag, 'beta') }}
+          body: "UNIT XP by Transistor Labs: the Lemus ob-poly-xp Oberheim Xpander emulation with a full parameter editor. macOS: the .pkg installer; Windows: the Setup.exe. The update history is attached. Uses the same ROM files as ob-poly-xp. AGPL-3.0, source in this repository."
