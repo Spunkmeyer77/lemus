@@ -12,12 +12,14 @@
 #include "xpander/core/machine.h"
 
 #include "host/Artwork.h"
-#include "EditParams.h"
+#include "Firmware.h"
+#include "Presets.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -72,6 +74,35 @@ public:
 	// SysEx (EditParams.h), and the knobs follow the unit's edit buffer.
 	juce::String patchName() const { return m_patchName; } // message thread; "" until read
 	bool patchKnown() const { return m_patchName.isNotEmpty(); }
+	bool multiMode() const { return m_multi.load(); } // the editor waits: it edits single patches
+	const xpander::edit::Patch &patch() const { return m_shown; }
+
+	// PRESETS (message thread). The user's library, and the unit's 100 single patches as they are now.
+	xpander::presets::Library &library() { return m_library; }
+	const std::array<xpander::edit::Patch, xpander::fw::kPrograms> &unitPatches() const { return m_unitPatches; }
+	// Reads those that changed since, for about `ms` at most; true if there may be more.
+	bool readUnitPatches(int ms);
+	bool unitPatchRead(int program) const { return m_unitRead[size_t(program)]; }
+	// A patch into the unit's edit buffer. The unit has no message for that: it is put in the current
+	// program's place, the program selected again (about 10 ms), and the place given back.
+	void loadPatch(const xpander::edit::Patch &p);
+	void selectUnitPatch(int program);
+	void storePatch(int program, const xpander::edit::Patch &p); // and selects it
+	void fetchPatch(const std::function<void(const xpander::edit::Patch &)> &done) { done(m_shown); }
+	int currentPreset = -1, currentUnitPatch = -1;
+	juce::String currentName;             // the preset last loaded, for the page's messages
+	std::function<void()> onPresetChanged; // the editor's
+
+	// RANDOM. sections: bits of RandomSection; amount 0-1 (0: nothing changes, 1: a new patch);
+	// playable: keep the sound audible and usable. undoRandom() brings back the sound before the last roll.
+	enum RandomSection { RVco1 = 1, RVco2 = 2, RVcf = 4, RFmLag = 8, REnv = 16, RLfo = 32, RRamp = 64, RMatrix = 128 };
+	void randomize(int sections, float amount, bool playable);
+	bool canUndoRandom() const { return m_canUndo; }
+	void undoRandom();
+	int randomSections = RVco1 | RVco2 | RVcf | REnv | RLfo | RMatrix;
+	float randomAmount = 0.5f;
+	bool randomPlayable = true;
+
 	bool rowRefused(int row) const { return (m_refused.load() >> row) & 1; } // six sources per destination
 	// MIDI control: a controller number per parameter, learnt from the next one that moves. A mapped
 	// controller moves its parameter and doesn't reach the unit.
@@ -117,7 +148,13 @@ private:
 	static juce::AudioProcessorValueTreeState::ParameterLayout layout();
 	void parameterChanged(const juce::String &id, float value) override;
 	void timerCallback() override;
-	void sendEdit(xpander::Machine &m, int samples);
+	// audio thread, between blocks of samples: the edits, a patch being loaded, the look at the patch
+	void service(xpander::Machine &m, int samples);
+	bool serviceLoad(xpander::Machine &m); // true while a load is going on
+	void sendEdit(xpander::Machine &m);
+	bool busy() const { return m_loadStep != 0 || m_jobWaiting.load() || m_selectSent || m_confirm > 0 || m_edits.load() > 0; }
+	xpander::fw::Image packed(const xpander::edit::Patch &p);
+	xpander::Machine &packer();
 	bool takeController(const juce::MidiMessage &);
 	void loadCcMap(const juce::String &);
 	juce::String saveCcMap() const;
@@ -169,15 +206,44 @@ private:
 	std::array<RowParams, xpander::edit::kRows> m_rowParams{};
 	std::atomic<uint32_t> m_refused{0};
 	std::atomic<juce::uint32> m_lastEditMs{0};
+	std::atomic<int> m_edits{0}; // whether any wait (a hint: finer steps while they do)
+	std::atomic<bool> m_multi{false};
 	// audio thread
 	xpander::edit::Matrix m_matrix;
 	xpander::edit::Rows m_wantRows;
-	int m_nextEdit = 0, m_editGap = 0, m_snapGap = 0;
+	xpander::edit::Message m_out{}; // the edit on its way: sent once its page is open
+	bool m_selectSent = false, m_rowsDirty = false;
+	int m_nextEdit = 0, m_confirm = 0, m_confirmParam = -1, m_confirmValue = 0, m_wait = 0, m_snapGap = 0;
+	// a patch to load, or a program to select or store: message thread to audio thread
+	struct Job {
+		int program = -1; // -1: the current one, its place borrowed
+		bool hasImage = false, store = false;
+		xpander::fw::Image image{};
+		xpander::edit::Patch target{};
+	};
+	juce::SpinLock m_jobLock;
+	Job m_job;
+	std::atomic<bool> m_jobWaiting{false};
+	Job m_load;
+	int m_loadStep = 0, m_loadProgram = 0, m_loadWait = 0;
+	bool m_tookPrograms = true;
+	xpander::fw::Image m_borrowed{}; // what the place held
+	std::atomic<int> m_borrowedProgram{-1};
 	// the unit's edit buffer, copied by the audio thread for the message thread
 	juce::SpinLock m_snapLock;
 	xpander::edit::Patch m_snap{};
+	xpander::edit::Rows m_snapRows;
 	bool m_snapNew = false;
 	// message thread
+	xpander::edit::Patch m_shown{}, m_beforeRandom{};
+	bool m_canUndo = false;
+	juce::Random m_random;
+	xpander::presets::Library m_library;
+	std::array<xpander::edit::Patch, xpander::fw::kPrograms> m_unitPatches{};
+	std::array<xpander::fw::Image, xpander::fw::kPrograms> m_unitImages{};
+	std::array<bool, xpander::fw::kPrograms> m_unitRead{};
+	bool readUnitPatch(const xpander::fw::Ram &, int program);
+	std::unique_ptr<xpander::Machine> m_packer; // a second unit, never heard: the firmware packs patches on it
 	juce::String m_patchName, m_learnId;
 	bool m_syncing = false;
 	std::array<juce::String, 128> m_ccId;

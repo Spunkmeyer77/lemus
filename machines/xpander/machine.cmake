@@ -23,6 +23,8 @@ set(XPANDER_PLUGIN_SOURCES
   ${XPANDER_DIR}/plugin/PluginEditor.cpp
   ${XPANDER_DIR}/plugin/HardwareView.cpp
   ${XPANDER_DIR}/plugin/EditorPanel.cpp
+  ${XPANDER_DIR}/plugin/Presets.cpp
+  ${XPANDER_DIR}/plugin/PresetsPage.cpp
 )
 set(XPANDER_PLUGIN_INCLUDES ${XPANDER_DIR}/plugin ${LEMUS_ROOT_DIR} ${LEMUS_MACHINES_DIR})
 set_source_files_properties(${XPANDER_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${XPANDER_PLUGIN_INCLUDES}")
@@ -30,7 +32,7 @@ set_source_files_properties(${XPANDER_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTO
 lemus_machine(xpander instrument)
 # Transistor Labs fork: UNIT XP, the ob-poly-xp engine with a full editor. Its own company, codes and
 # bundle ID, so it installs beside Lemus's ob-poly-xp.
-lemus_plugin(xpander NAME "UNIT XP" CODE Utxp VERSION 0.1.0 STAGE alpha STANDALONE MIDI_OUT
+lemus_plugin(xpander NAME "UNIT XP" CODE Utxp VERSION 0.1.0 STAGE beta STANDALONE MIDI_OUT
   COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.unitxp"
   DESCRIPTION "Oberheim Xpander emulation (Lemus ob-poly-xp engine) with a full parameter editor. Not affiliated with Oberheim.")
 set_property(SOURCE ${XPANDER_DIR}/plugin/EditorPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS
@@ -82,4 +84,12 @@ target_sources(xpanderpanelshot PRIVATE ${XPANDER_DIR}/tools/panelshot/main.cpp 
 target_include_directories(xpanderpanelshot PRIVATE ${XPANDER_PLUGIN_INCLUDES})
 target_compile_definitions(xpanderpanelshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(xpanderpanelshot PRIVATE lemus_xpandercore lemus_xpander_fonts lemus_xpander_panel
+  juce::juce_audio_utils juce::juce_audio_processors juce::juce_recommended_config_flags)
+
+# The editor through the plugin, on the real firmware (tools/unittest).
+juce_add_console_app(xpanderunittest PRODUCT_NAME "xpanderunittest")
+target_sources(xpanderunittest PRIVATE ${XPANDER_DIR}/tools/unittest/main.cpp ${XPANDER_PLUGIN_SOURCES})
+target_include_directories(xpanderunittest PRIVATE ${XPANDER_PLUGIN_INCLUDES})
+target_compile_definitions(xpanderunittest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 XPANDER_ROM_DIR="${XPANDER_ROM_DIR}")
+target_link_libraries(xpanderunittest PRIVATE lemus_xpandercore lemus_xpander_fonts lemus_xpander_panel
   juce::juce_audio_utils juce::juce_audio_processors juce::juce_recommended_config_flags)

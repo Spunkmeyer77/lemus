@@ -1,0 +1,111 @@
+# UNIT XP (Transistor Labs fork of Lemus's ob-poly-xp): macOS and Windows builds.
+# Runs only when started by hand (Actions > UNIT XP > Run workflow, or
+#   gh workflow run unitxp.yml --ref xpander-editor -f tag=unitxp-v1.0.0).
+# With a tag it also publishes a GitHub Release with the installers, the plugin zips and the PDFs.
+name: UNIT XP
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: release tag (unitxp-vX.Y.Z); empty = build only, no release
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-15-intel
+            configure: -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          - name: Windows
+            os: windows-2022
+            configure: -G "Visual Studio 17 2022" -A x64 -T ClangCL
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - name: Version
+        run: echo "VERSION=$(sed -nE 's/.*lemus_plugin\(xpander NAME "UNIT XP" CODE [A-Za-z0-9]+ VERSION ([0-9.]+).*/\1/p' machines/xpander/machine.cmake)" >> "$GITHUB_ENV"
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.configure }} -DLEMUS_MACHINES=xpander -DLEMUS_COPY_PLUGINS=OFF
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target plugin_xpander_AU plugin_xpander_VST3 plugin_xpander_Standalone
+        if: runner.os == 'macOS'
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target plugin_xpander_VST3 plugin_xpander_Standalone
+        if: runner.os == 'Windows'
+      - name: Check the oldest macOS (must run on macOS 12 Monterey)
+        if: runner.os == 'macOS'
+        run: |
+          A="build/plugin_xpander_artefacts/Release"
+          for b in "$A/AU/UNIT XP.component/Contents/MacOS/UNIT XP" "$A/VST3/UNIT XP.vst3/Contents/MacOS/UNIT XP" "$A/Standalone/UNIT XP.app/Contents/MacOS/UNIT XP"; do
+            for a in arm64 x86_64; do
+              m=$(vtool -arch $a -show-build "$b" | awk '/minos/{print $2}')
+              echo "$b ($a): minos $m"
+              [ "$(printf '%s\n' "$m" 12.0 | sort -V | head -1)" = "$m" ] || { echo "::error::$b needs macOS $m"; exit 1; }
+            done
+          done
+      - name: Validate the Audio Unit
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/plugin_xpander_artefacts/Release/AU/UNIT XP.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aumu Utxp Trlb
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          machines/xpander/release/make_pkg.sh "$VERSION"
+          cd build/plugin_xpander_artefacts/Release
+          ditto -c -k --keepParent "AU/UNIT XP.component" "$GITHUB_WORKSPACE/dist/UNIT-XP-$VERSION-macOS-AU.zip"
+          ditto -c -k --keepParent "VST3/UNIT XP.vst3" "$GITHUB_WORKSPACE/dist/UNIT-XP-$VERSION-macOS-VST3.zip"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:VERSION" "machines\xpander\release\UNITXP.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path "build\plugin_xpander_artefacts\Release\VST3\UNIT XP.vst3" -DestinationPath "dist\UNIT-XP-$env:VERSION-Windows-VST3.zip"
+      - name: The manual and the update history
+        run: cp machines/xpander/release/docs/*.pdf dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UNIT-XP-${{ env.VERSION }}-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: inputs.tag != ''
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: UNIT-XP-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: UNIT XP ${{ inputs.tag }}
+          body: "UNIT XP by Transistor Labs: the Lemus ob-poly-xp Oberheim Xpander emulation with a full parameter editor. macOS: the .pkg installer; Windows: the Setup.exe. The manual and the update history are attached. Uses the same ROM files as ob-poly-xp. AGPL-3.0, source in this repository."

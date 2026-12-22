@@ -9,7 +9,8 @@ const juce::String kStore = "https://ticcoross.gumroad.com/";
 const juce::String kMail = "ticcoross@gmail.com";
 const juce::String kSource = "https://github.com/Spunkmeyer77/lemus";
 const juce::Rectangle<int> kLogo{10, 4, 192, 38};
-const juce::Rectangle<int> kName{1090, 9, 326, 28}; // the patch display
+const juce::Rectangle<int> kName{1148, 9, 246, 28}; // the patch display, between its arrows
+constexpr int kRandom = 5, kPresets = 6;
 constexpr int kTitle = 20;
 
 juce::Font font(float h, bool bold = true) { return juce::Font(juce::FontOptions(h, bold ? juce::Font::bold : juce::Font::plain)); }
@@ -90,6 +91,11 @@ void EditorLook::drawPopupMenuBackground(juce::Graphics &g, int w, int h)
 void EditorLook::drawButtonBackground(juce::Graphics &g, juce::Button &b, const juce::Colour &, bool over, bool down)
 {
 	const auto r = b.getLocalBounds().toFloat().reduced(0.5f);
+	if (b.getProperties()["primary"]) {
+		g.setColour(down ? tl::bar.darker(0.2f) : (over ? tl::bar.brighter(0.15f) : tl::bar));
+		g.fillRoundedRectangle(r, 4.0f);
+		return;
+	}
 	const bool on = b.getToggleState(), lamp = b.getProperties()["lamp"];
 	g.setColour(on && !lamp ? tl::bar : (down ? juce::Colours::black : (over ? tl::cap.brighter(0.15f) : tl::cap)));
 	g.fillRoundedRectangle(r, 3.0f);
@@ -114,7 +120,7 @@ void EditorLook::drawButtonText(juce::Graphics &g, juce::TextButton &b, bool, bo
 	g.drawFittedText(b.getButtonText(), b.getLocalBounds().withTrimmedLeft(lamp ? 14 : 2).withTrimmedRight(2), juce::Justification::centred, 1, 0.75f);
 }
 
-juce::Font EditorLook::getTextButtonFont(juce::TextButton &b, int) { return font(b.getProperties()["lamp"] ? 11.0f : 12.5f); }
+juce::Font EditorLook::getTextButtonFont(juce::TextButton &b, int) { return font(b.getProperties()["lamp"] ? 11.0f : b.getProperties()["big"] ? 17.0f : 12.5f); }
 
 // ================================================================== a control
 
@@ -225,6 +231,18 @@ EditorPanel::EditorPanel(XpanderProcessor &p) : m_proc(p)
 	m_word = svg(XpanderPanel::tl_wordmark_white_svg, XpanderPanel::tl_wordmark_white_svgSize);
 	setSize(kWidth, kHeight);
 	build();
+	m_prev.setBounds(kName.getX() - 32, 9, 28, 28);
+	m_next.setBounds(kName.getRight() + 4, 9, 28, 28);
+	m_prev.setTooltip("Previous preset");
+	m_next.setTooltip("Next preset");
+	m_prev.onClick = [this] { m_presets->step(-1); };
+	m_next.onClick = [this] { m_presets->step(1); };
+	addAndMakeVisible(m_prev);
+	addAndMakeVisible(m_next);
+	m_proc.onPresetChanged = [this] {
+		if (m_presets->isVisible())
+			m_presets->refresh();
+	};
 	m_about.setBounds(kWidth - 12 - 70, 9, 70, 28);
 	m_about.onClick = [this] {
 		m_showAbout = !m_showAbout;
@@ -238,7 +256,11 @@ EditorPanel::EditorPanel(XpanderProcessor &p) : m_proc(p)
 	startTimerHz(8);
 }
 
-EditorPanel::~EditorPanel() { setLookAndFeel(nullptr); }
+EditorPanel::~EditorPanel()
+{
+	m_proc.onPresetChanged = nullptr;
+	setLookAndFeel(nullptr);
+}
 
 Control *EditorPanel::add(int page, const juce::String &id, juce::Rectangle<int> r, const juce::String &label)
 {
@@ -265,14 +287,18 @@ Control *EditorPanel::add(int page, const juce::String &id, juce::Rectangle<int>
 
 void EditorPanel::build()
 {
-	const char *names[] = {"VCO / VCF", "ENVELOPES", "LFOS", "RAMP / TRACK", "MATRIX"};
-	for (int i = 0; i < 5; ++i) {
+	const char *names[] = {"VCO / VCF", "ENVELOPES", "LFOS", "RAMP / TRACK", "MATRIX", "RANDOM", "PRESETS"};
+	for (int i = 0; i < 7; ++i) {
 		auto t = std::make_unique<juce::TextButton>(names[i]);
-		t->setBounds(430 + i * 126, 9, 120, 28);
+		t->setBounds(368 + i * 104, 9, 99, 28);
 		t->onClick = [this, i] { showPage(i); };
 		addAndMakeVisible(*t);
 		m_tabs.push_back(std::move(t));
 	}
+	buildRandom();
+	m_presets = std::make_unique<PresetsPage>(m_proc);
+	m_presets->setBounds(0, kHeader, kWidth, kHeight - kHeader);
+	addChildComponent(*m_presets);
 	const int bodyH = kHeight - kHeader;
 	using Ids = std::vector<const char *>;
 
@@ -376,6 +402,57 @@ void EditorPanel::build()
 	}
 }
 
+void EditorPanel::buildRandom()
+{
+	using P = XpanderProcessor;
+	// Three boxes side by side, centred: what to roll, how much, roll.
+	constexpr int bh = 250, gap = 14, bw = 150, w1 = 4 * bw + 5 * 10, w2 = 200, w3 = 280;
+	const int x = (kWidth - (w1 + w2 + w3 + 2 * gap)) / 2, y = kHeader + (kHeight - kHeader - bh) / 2;
+	const juce::Rectangle<int> a{x, y, w1, bh}, b{x + w1 + gap, y, w2, bh}, c{x + w1 + w2 + 2 * gap, y, w3, bh};
+	m_boxes.push_back({kRandom, "WHAT TO RANDOMIZE", a});
+	m_boxes.push_back({kRandom, "AMOUNT", b});
+	m_boxes.push_back({kRandom, "ROLL", c});
+	const std::pair<const char *, int> secs[] = {{"VCO 1", P::RVco1}, {"VCO 2", P::RVco2}, {"VCF / VCA", P::RVcf}, {"FM / LAG", P::RFmLag},
+	                                             {"ENVELOPES", P::REnv}, {"LFOS", P::RLfo}, {"RAMP / TRACK", P::RRamp}, {"MATRIX", P::RMatrix}};
+	int i = 0;
+	for (const auto &[name, bit] : secs) {
+		auto t = std::make_unique<juce::TextButton>(name);
+		t->setClickingTogglesState(true);
+		t->getProperties().set("lamp", true);
+		t->setToggleState((m_proc.randomSections & bit) != 0, juce::dontSendNotification);
+		t->onClick = [this, raw = t.get(), bit = bit] {
+			m_proc.randomSections = raw->getToggleState() ? (m_proc.randomSections | bit) : (m_proc.randomSections & ~bit);
+		};
+		t->setBounds(a.getX() + 10 + (i % 4) * (bw + 10), y + 48 + (i / 4) * 52, bw, 38);
+		addChildComponent(*t);
+		m_rSections.push_back(std::move(t));
+		++i;
+	}
+	m_rPlayable.setClickingTogglesState(true);
+	m_rPlayable.getProperties().set("lamp", true);
+	m_rPlayable.setToggleState(m_proc.randomPlayable, juce::dontSendNotification);
+	m_rPlayable.onClick = [this] { m_proc.randomPlayable = m_rPlayable.getToggleState(); };
+	m_rPlayable.setBounds(a.getCentreX() - 110, y + 176, 220, 36);
+	m_rAmount.setRange(0, 100, 1);
+	m_rAmount.setValue(m_proc.randomAmount * 100.0, juce::dontSendNotification);
+	m_rAmount.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 20);
+	m_rAmount.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+	m_rAmount.setColour(juce::Slider::textBoxTextColourId, tl::ink);
+	m_rAmount.setTextValueSuffix(" %");
+	m_rAmount.setDoubleClickReturnValue(true, 50.0);
+	m_rAmount.onValueChange = [this] { m_proc.randomAmount = float(m_rAmount.getValue() / 100.0); };
+	m_rAmount.setBounds(b.withTrimmedTop(66).reduced(30, 10));
+	m_rRoll.getProperties().set("primary", true);
+	m_rRoll.getProperties().set("big", true);
+	m_rRoll.setBounds(c.getX() + 30, y + 48, w3 - 60, 70);
+	m_rUndo.setBounds(c.getX() + 30, y + 134, w3 - 60, 40);
+	m_rRoll.onClick = [this] { m_proc.randomize(m_proc.randomSections, m_proc.randomAmount, m_proc.randomPlayable), m_rUndo.setEnabled(m_proc.canUndoRandom()); };
+	m_rUndo.onClick = [this] { m_proc.undoRandom(), m_rUndo.setEnabled(false); };
+	m_rUndo.setEnabled(m_proc.canUndoRandom());
+	for (juce::Component *k : std::initializer_list<juce::Component *>{&m_rPlayable, &m_rAmount, &m_rRoll, &m_rUndo})
+		addChildComponent(*k);
+}
+
 void EditorPanel::showPage(int page)
 {
 	m_page = page;
@@ -383,6 +460,11 @@ void EditorPanel::showPage(int page)
 		m_tabs[size_t(i)]->setToggleState(i == page, juce::dontSendNotification);
 	for (auto &[p, c] : m_controls)
 		c->setVisible(p == page);
+	for (auto &b : m_rSections)
+		b->setVisible(page == kRandom);
+	for (juce::Component *k : std::initializer_list<juce::Component *>{&m_rPlayable, &m_rAmount, &m_rRoll, &m_rUndo})
+		k->setVisible(page == kRandom);
+	m_presets->setVisible(page == kPresets);
 	repaint();
 }
 
@@ -407,10 +489,10 @@ void EditorPanel::paint(juce::Graphics &g)
 	g.setColour(tl::vfd);
 	g.fillRoundedRectangle(kName.toFloat(), 3.0f);
 	const bool learning = m_proc.learning().isNotEmpty();
-	const bool known = m_proc.patchKnown();
+	const bool known = m_proc.patchKnown() && !m_proc.multiMode();
 	g.setColour(tl::vfdLit.withAlpha(known || learning ? 1.0f : 0.5f));
 	g.setFont(font(13.5f));
-	g.drawFittedText(learning ? juce::String("MIDI LEARN: MOVE A CONTROLLER") : known ? m_proc.patchName() : juce::String("NO PATCH READ"),
+	g.drawFittedText(learning ? juce::String("MIDI LEARN: MOVE A CONTROLLER") : known ? m_proc.patchName() : juce::String(m_proc.multiMode() ? "MULTI MODE: PRESS SINGLE TO EDIT" : m_proc.romsLoaded() ? "READING PATCH" : "ROMS MISSING"),
 	                 kName.reduced(8, 0), juce::Justification::centred, 1, 0.8f);
 
 	for (const auto &b : m_boxes) {
@@ -420,7 +502,7 @@ void EditorPanel::paint(juce::Graphics &g)
 		g.setColour(tl::box);
 		g.fillRoundedRectangle(r, 4.0f);
 		g.setFont(font(12.5f));
-		if (b.page == 0) {
+		if (b.page == 0 || b.page == kRandom) {
 			g.setColour(tl::bar);
 			g.fillRoundedRectangle(r.withHeight(kTitle), 4.0f);
 			g.fillRect(r.withHeight(kTitle).withTrimmedTop(6));
@@ -439,6 +521,13 @@ void EditorPanel::paint(juce::Graphics &g)
 				g.drawText("THIS DESTINATION HAS ITS SIX SOURCES", b.area.withTrimmedLeft(34).withTrimmedTop(b.area.getHeight() - 14), juce::Justification::centredLeft);
 			}
 		}
+	}
+	if (m_page == kRandom) {
+		g.setColour(tl::dim);
+		g.setFont(font(11.0f, false));
+		const auto amount = m_rAmount.getBounds(), undo = m_rUndo.getBounds();
+		g.drawFittedText("Low: a variation of this sound.\n100 %: a new patch.", amount.withY(amount.getY() - 48).withHeight(36).expanded(20, 0), juce::Justification::centred, 2);
+		g.drawFittedText("UNDO returns to the sound before the last roll", undo.withY(undo.getBottom() + 14).withHeight(36), juce::Justification::centredTop, 2);
 	}
 }
 
@@ -510,7 +599,7 @@ void EditorPanel::timerCallback()
 	juce::uint32 refused = 0;
 	for (int i = 0; i < edit::kRows; ++i)
 		refused |= juce::uint32(m_proc.rowRefused(i)) << i;
-	const auto now = m_proc.patchName() + "|" + m_proc.learning();
+	const auto now = m_proc.patchName() + "|" + m_proc.learning() + juce::String(int(m_proc.multiMode()));
 	if (now != m_shown || refused != m_shownRefused) {
 		m_shown = now;
 		m_shownRefused = refused;

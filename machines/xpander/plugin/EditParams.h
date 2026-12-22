@@ -100,7 +100,7 @@ inline const std::vector<Param> &params()
 		num("amp", "AMP", 0x08, 0, 63), num("dest", "DEST", 0x09, 1, 1, kFmDest);
 		group("lag", "LAG", 0x23, 18);
 		num("in", "INPUT", 0x0b, 2, 26, kSource), num("rate", "RATE", 0x0c, 3, 63);
-		sw("legato", "LEGATO", 0x03, 4, 1), sw("expo", "EXPO", 0x08, 4, 2), sw("equal", "EQUAL TIME", 0x0b, 4, 4);
+		sw("legato", "LEGATO", 0x03, 4, 4), sw("expo", "EXPO", 0x08, 4, 2), sw("equal", "EQUAL TIME", 0x0b, 4, 1);
 		for (int n = 1; n <= 5; ++n) {
 			const auto s = std::to_string(n);
 			group("lfo" + s, "LFO " + s, 0x2f + n, 23 + 7 * (n - 1));
@@ -130,7 +130,7 @@ inline const std::vector<Param> &params()
 			const auto s = std::to_string(n);
 			group("rmp" + s, "RAMP " + s, 0x3f + n, 116 + 3 * (n - 1));
 			num("rate", "RATE", 0x09, 0, 63), num("lfosrc", "LFO SOURCE", 0x0c, 2, 5, kLfoSource, 0, 1);
-			sw("multi", "MULTI", 0x09, 1, 8), sw("ext", "EXTRIG", 0x0a, 1, 4), sw("lfo", "LFOTRIG", 0x0b, 1, 2), sw("gated", "GATED", 0x0d, 1, 1);
+			sw("multi", "MULTI", 0x09, 1, 1), sw("ext", "EXTRIG", 0x0a, 1, 2), sw("lfo", "LFOTRIG", 0x0b, 1, 4), sw("gated", "GATED", 0x0d, 1, 8);
 		}
 		return l;
 	}();
@@ -177,7 +177,7 @@ inline Rows rowsOf(const Patch &b)
 	for (int i = 0; i < kRows; ++i) {
 		const auto *e = &b[size_t(kMatrixByte + 3 * i)];
 		if (e[0] >= kNoSource || e[2] >= kDests)
-			continue;
+			continue; // free: 1F xx 3F, or FF 00 FF after a delete
 		const int mag = e[1] & 0x3f;
 		r[size_t(i)] = {e[0], (e[1] & 0x40) ? -mag : mag, e[1] >> 7, e[2]};
 	}
@@ -187,17 +187,24 @@ inline Rows rowsOf(const Patch &b)
 inline std::string nameOf(const Patch &b) { return {b.begin() + kNameByte, b.end()}; }
 
 // The 20 rows of the editor's matrix over the unit's own scheme: each destination's page has up to
-// six slots, numbered in the order they were added; a delete closes the gap. next() gives the one
+// six slots, numbered in the order they were added; a delete closes the gap. An entry holds a slot as
+// long as its destination is one, even with no source (some factory patches have those), and a few
+// patches have more than six on a destination, of which the unit only reaches six. (All measured on
+// main software 1.2.) next() gives the one
 // command that takes the unit a step nearer to the wanted rows, so a moving knob never queues up
 // values it has already left. No allocation: it runs on the audio thread.
 class Matrix {
 public:
-	void setUnit(const Rows &rows)
+	void setUnit(const Patch &patch)
 	{
+		const auto rows = rowsOf(patch);
 		for (int i = 0; i < kRows; ++i) {
 			auto &h = m_has[size_t(i)];
-			h.on = rows[size_t(i)].source != kNoSource;
+			const int dest = patch[size_t(kMatrixByte + 3 * i + 2)];
+			h.on = dest < kDests;
 			h.row = rows[size_t(i)];
+			if (h.on)
+				h.row.dest = dest;
 			h.sign = h.row.amount < 0;
 			h.mag = h.row.amount < 0 ? -h.row.amount : h.row.amount;
 			h.slot = 0;
@@ -211,7 +218,7 @@ public:
 		for (int i = 0; i < kRows; ++i) {
 			auto &h = m_has[size_t(i)];
 			const auto &w = want[size_t(i)];
-			if (!h.on || (w.source != kNoSource && w.dest == h.row.dest))
+			if (!h.on || h.slot >= kPerDest || (w.source != kNoSource && w.dest == h.row.dest))
 				continue;
 			out = modEdit(h.row.dest, h.slot, Delete, 0);
 			h.on = false;
@@ -236,6 +243,8 @@ public:
 				out = modEdit(w.dest, 0, Add, w.source);
 				return true;
 			}
+			if (h.slot >= kPerDest || h.row.dest != w.dest)
+				continue; // out of the unit's reach until one before it goes
 			if (h.row.source != w.source) {
 				h.row.source = w.source;
 				out = modEdit(w.dest, h.slot, ChangeSource, w.source);
@@ -261,8 +270,38 @@ public:
 		}
 		return false;
 	}
-	// A wanted row the unit has no slot for.
-	bool refused(const Rows &want, int i) const { return want[size_t(i)].source != kNoSource && !m_has[size_t(i)].on && used(want[size_t(i)].dest) >= kPerDest; }
+	// A row the unit can't take as wanted: its destination has its six.
+	bool refused(const Rows &want, int i) const
+	{
+		const auto &h = m_has[size_t(i)];
+		const auto &w = want[size_t(i)];
+		if (h.on)
+			return h.slot >= kPerDest && !(h.row == w);
+		return w.source != kNoSource && used(w.dest) >= kPerDest;
+	}
+	// Whether the patch holds the rows this believes the unit has, in any order: the unit closes the
+	// gaps in its list, the editor's rows stay where they are.
+	bool agrees(const Patch &patch) const
+	{
+		const auto rows = rowsOf(patch);
+		std::array<bool, kRows> taken{};
+		int left = 0;
+		for (const auto &r : rows)
+			left += r.source != kNoSource;
+		for (const auto &h : m_has) {
+			if (!h.on || h.row.source == kNoSource)
+				continue;
+			bool found = false;
+			for (size_t k = 0; k < size_t(kRows) && !found; ++k)
+				if (!taken[k] && rows[k].source == h.row.source && rows[k].dest == h.row.dest && rows[k].quantize == h.row.quantize &&
+				    (rows[k].amount < 0 ? -rows[k].amount : rows[k].amount) == h.mag && (h.mag == 0 || (rows[k].amount < 0) == (h.sign == 1)))
+					found = taken[k] = true;
+			if (!found)
+				return false;
+			--left;
+		}
+		return left == 0;
+	}
 
 private:
 	struct Has {

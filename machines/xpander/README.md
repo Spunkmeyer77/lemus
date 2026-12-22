@@ -6,9 +6,13 @@ MIDI learn). Edits go into the firmware as the unit's own SysEx (`plugin/EditPar
 numbers and flag bits were checked against [XplorerEditor](https://github.com/xplorer2716/XplorerEditor)
 (AGPL-3.0). `xpanderedittest` and `xpanderpanelshot DIR` check the editor without ROMs.
 
-**Not yet run against the firmware.** To do with the ROMs: the edit buffer's address
-(`kEditBuffer` in `plugin/PluginProcessor.cpp`), so the knobs follow the patch; that SYSTEMX is
-switched on at the start; each control; the slot order of the matrix after a patch change.
+How it talks to main software 1.2 (addresses in `plugin/Firmware.h`, measured on the running firmware):
+- Edits go in a closed loop: page select, wait for the page, edit, wait for the edit buffer.
+- A remotely selected page's number is also written into stored patch 00 ($0042-43), so the memory is
+  protected while an edit is on its way.
+- Patches load by borrowing the current program's place for some 10 ms; the 100 programs stay as they are.
+
+`xpanderunittest [DIR]` checks all of it on the firmware (it needs the ROMs), with pictures into DIR.
 
 # Oberheim Xpander
 

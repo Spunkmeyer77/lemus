@@ -1,9 +1,10 @@
 // UNIT XP (Transistor Labs fork): the editing panel under the Xpander's face. Every parameter of the
-// single patch on five pages, attached to the host parameters (PluginProcessor sends the edits). A
+// single patch on five pages, RANDOM and PRESETS, attached to the host parameters (PluginProcessor sends the edits). A
 // right click on a control learns a MIDI controller.
 #pragma once
 
 #include "PluginProcessor.h"
+#include "PresetsPage.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -62,9 +63,9 @@ public:
 	void paintOverChildren(juce::Graphics &) override;
 	void mouseDown(const juce::MouseEvent &) override;
 	void mouseMove(const juce::MouseEvent &) override;
-	void showPageForTests(int page) // 0-4 the pages, 5 the About box
+	void showPageForTests(int page) // 0-6 the pages, 7 the About box
 	{
-		if (page < 5)
+		if (page < 7)
 			showPage(page);
 		else
 			m_about.onClick();
@@ -79,6 +80,7 @@ private:
 	};
 	Control *add(int page, const juce::String &id, juce::Rectangle<int> r, const juce::String &label = {});
 	void build();
+	void buildRandom();
 	void showPage(int);
 	void timerCallback() override;
 
@@ -89,6 +91,11 @@ private:
 	std::vector<std::unique_ptr<juce::TextButton>> m_tabs;
 	int m_page = 0;
 	juce::TextButton m_about{"ABOUT"};
+	juce::TextButton m_prev{juce::String::fromUTF8("\xe2\x97\x80")}, m_next{juce::String::fromUTF8("\xe2\x96\xb6")};
+	std::unique_ptr<PresetsPage> m_presets;
+	std::vector<std::unique_ptr<juce::TextButton>> m_rSections;
+	juce::Slider m_rAmount{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow};
+	juce::TextButton m_rPlayable{"KEEP IT PLAYABLE"}, m_rRoll{"RANDOMIZE"}, m_rUndo{"UNDO"};
 	std::unique_ptr<juce::Drawable> m_icon, m_word;
 	bool m_showAbout = false;
 	juce::String m_shown;
