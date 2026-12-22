@@ -59,6 +59,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout XpanderProcessor::layout()
 		l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("mod" + n + "_qnt", 1), "Mod " + n + " Quantize", false));
 		l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("mod" + n + "_dst", 1), "Mod " + n + " Destination", choices(kDest), 0));
 	}
+	const int spread[] = {0, 1, 2, 4, 5, 6}; // as a new unit has them
+	for (const auto &p : pans())
+		l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(p.id, 1), p.name, choices(p.choices), spread[p.byte]));
 	return l;
 }
 
@@ -80,6 +83,8 @@ void XpanderProcessor::parameterChanged(const juce::String &id, float value)
 		const int row = id.substring(3).getIntValue() - 1;
 		if (row >= 0 && row < kRows)
 			m_pendingRows.fetch_or(1u << row);
+	} else if (id.startsWith("pan")) {
+		m_pendingEdit[xpander::edit::params().size() + size_t(id.substring(3).getIntValue() - 1)] = juce::roundToInt(value);
 	} else {
 		const auto &list = xpander::edit::params();
 		for (size_t i = 0; i < list.size(); ++i)
@@ -103,6 +108,7 @@ void XpanderProcessor::service(xpander::Machine &m, int samples)
 	m_wait = juce::jmax(0, m_wait - samples);
 	m_loadWait = juce::jmax(0, m_loadWait - samples);
 	m_confirm = juce::jmax(0, m_confirm - samples);
+	m_settle = juce::jmax(0, m_settle - samples);
 	m_snapGap = juce::jmax(0, m_snapGap - samples);
 	m_multi = ram[fw::kMulti] != 0;
 	if (m_multi.load()) // the unit reads another edit buffer
@@ -117,7 +123,10 @@ void XpanderProcessor::service(xpander::Machine &m, int samples)
 	ram[fw::kTakesSysex] = 1; // SYSTEMX (MASTER, MIDI, ENABLES), without which the firmware takes no edits
 	if (m_confirm > 0) {
 		const auto now = fw::editBuffer(ram);
-		if (m_confirmParam >= 0 ? edit::valueOf(now, edit::params()[size_t(m_confirmParam)]) == m_confirmValue : m_matrix.agrees(now))
+		const int n = int(edit::params().size());
+		if (m_confirmParam >= n   ? ram[size_t(fw::kPans + m_confirmParam - n)] == m_confirmValue
+		    : m_confirmParam >= 0 ? edit::valueOf(now, edit::params()[size_t(m_confirmParam)]) == m_confirmValue
+		                          : m_matrix.agrees(now))
 			m_confirm = 0;
 		else
 			return;
@@ -133,8 +142,10 @@ void XpanderProcessor::service(xpander::Machine &m, int samples)
 		return;
 	m_snapGap = int(m_rate * 0.05);
 	const auto now = fw::editBuffer(ram);
-	if (now == m_snap)
+	const auto pans = fw::pans(ram);
+	if (now == m_snap && pans == m_snapPans)
 		return;
+	m_snapPans = pans;
 	m_snap = now;
 	if (!m_matrix.agrees(now)) { // else the editor's rows stay in their places
 		m_wantRows = edit::rowsOf(now);
@@ -152,6 +163,8 @@ void XpanderProcessor::sendEdit(xpander::Machine &m)
 		const bool open = xpander::fw::pageOpen(ram, m_out[4], m_out[5]);
 		if (!open && m_wait > 0)
 			return;
+		if (open && m_settle > 0)
+			return;
 		m_selectSent = false;
 		if (open) {
 			for (size_t i = 7; i < m_out.size(); ++i)
@@ -162,7 +175,7 @@ void XpanderProcessor::sendEdit(xpander::Machine &m)
 		return;
 	}
 	const auto &list = xpander::edit::params();
-	const int n = int(list.size());
+	const int patch = int(list.size()), n = patch + kVoices;
 	const int seen = m_edits.load();
 	// The matrix takes its turn between the other parameters.
 	for (int k = 0; k <= n; ++k) {
@@ -171,7 +184,7 @@ void XpanderProcessor::sendEdit(xpander::Machine &m)
 			const int v = m_pendingEdit[size_t(i)].exchange(kNoEdit);
 			if (v == kNoEdit)
 				continue;
-			m_out = pageEdit(list[size_t(i)], v);
+			m_out = pageEdit(i < patch ? list[size_t(i)] : pans()[size_t(i - patch)], v);
 			m_confirmParam = i;
 			m_confirmValue = v;
 		} else {
@@ -195,9 +208,14 @@ void XpanderProcessor::sendEdit(xpander::Machine &m)
 		}
 		m_nextEdit = (i + 1) % (n + 1);
 		m_lastEditMs = juce::Time::getMillisecondCounter();
-		if (!xpander::fw::pageOpen(ram, m_out[4], m_out[5]))
+		m_settle = 0;
+		if (!xpander::fw::pageOpen(ram, m_out[4], m_out[5])) {
 			for (size_t b = 0; b < 7; ++b)
 				m.main().midiIn(m_out[b]);
+			// To or from PAN the RAM doesn't show when the page is done: its longest, and some.
+			if (m_out[4] == kPanPage || ram[xpander::fw::kPage] == kPanPage)
+				m_settle = int(m_rate * 0.035);
+		}
 		m_selectSent = true;
 		m_wait = int(m_rate * 0.25);
 		return;
@@ -220,8 +238,8 @@ bool XpanderProcessor::serviceLoad(xpander::Machine &m)
 		m_load = m_job;
 		m_jobWaiting = false;
 		// Edits still waiting were for the sound that goes.
-		for (auto &e : m_pendingEdit)
-			e = kNoEdit;
+		for (size_t i = 0; i < edit::params().size(); ++i)
+			m_pendingEdit[i] = kNoEdit;
 		m_pendingRows = 0;
 		m_rowsDirty = false;
 		m_loadStep = 1;
@@ -524,6 +542,7 @@ void XpanderProcessor::timerCallback()
 	}
 	Patch now;
 	Rows rows;
+	Pans pan;
 	{
 		const juce::SpinLock::ScopedTryLockType l(m_snapLock);
 		if (!l.isLocked() || !m_snapNew || juce::Time::getMillisecondCounter() - m_lastEditMs.load() < 60)
@@ -531,6 +550,7 @@ void XpanderProcessor::timerCallback()
 		m_snapNew = false;
 		now = m_snap;
 		rows = m_snapRows;
+		pan = m_snapPans;
 	}
 	const juce::ScopedValueSetter<bool> syncing(m_syncing, true);
 	auto set = [this](const juce::String &id, int v) {
@@ -543,6 +563,9 @@ void XpanderProcessor::timerCallback()
 	for (size_t i = 0; i < list.size(); ++i)
 		if (m_pendingEdit[i].load() == kNoEdit)
 			set(list[i].id, valueOf(now, list[i]));
+	for (const auto &p : pans())
+		if (m_pendingEdit[list.size() + size_t(p.byte)].load() == kNoEdit)
+			set(p.id, pan[size_t(p.byte)] & 7);
 	for (int r = 0; r < kRows; ++r) {
 		if ((m_pendingRows.load() >> r) & 1)
 			continue;
@@ -622,13 +645,15 @@ XpanderProcessor::XpanderProcessor(const std::vector<const juce::MemoryBlock *> 
 			  b = b.withOutput(n, juce::AudioChannelSet::mono(), false);
 		  return b;
 	  }()),
-	  m_params(*this, nullptr, "XPANDER", layout()), m_artwork(std::move(artwork)), m_pendingEdit(xpander::edit::params().size())
+	  m_params(*this, nullptr, "XPANDER", layout()), m_artwork(std::move(artwork)), m_pendingEdit(xpander::edit::params().size() + xpander::edit::kVoices)
 {
 	for (auto &e : m_pendingEdit)
 		e = kNoEdit;
 	for (auto &v : m_ccValue)
 		v = -1;
 	for (const auto &p : xpander::edit::params())
+		m_params.addParameterListener(p.id, this);
+	for (const auto &p : xpander::edit::pans())
 		m_params.addParameterListener(p.id, this);
 	for (int i = 0; i < xpander::edit::kRows; ++i) {
 		const auto n = "mod" + juce::String(i + 1);

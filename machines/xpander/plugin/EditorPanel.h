@@ -94,6 +94,7 @@ private:
 	juce::TextButton m_prev{juce::String::fromUTF8("\xe2\x97\x80")}, m_next{juce::String::fromUTF8("\xe2\x96\xb6")};
 	std::unique_ptr<PresetsPage> m_presets;
 	std::vector<std::unique_ptr<juce::TextButton>> m_rSections;
+	std::vector<std::unique_ptr<juce::TextButton>> m_panButtons;
 	juce::Slider m_rAmount{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow};
 	juce::TextButton m_rPlayable{"KEEP IT PLAYABLE"}, m_rRoll{"RANDOMIZE"}, m_rUndo{"UNDO"};
 	std::unique_ptr<juce::Drawable> m_icon, m_word;

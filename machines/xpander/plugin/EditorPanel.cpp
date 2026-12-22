@@ -38,7 +38,10 @@ void EditorLook::drawRotarySlider(juce::Graphics &g, int x, int y, int w, int h,
 {
 	const auto c = juce::Rectangle<int>(x, y, w, h).toFloat().getCentre();
 	const float rad = float(juce::jmin(w, h)) * 0.5f - 2.0f;
-	const float now = start + pos * (end - start), from = s.getMinimum() < 0 ? (start + end) * 0.5f : start;
+	// VOICE PAN: LEFT to RIGHT over the whole turn, MID straight up; DIR, which is no place, straight down.
+	const bool pan = s.getProperties()["pan"], direct = pan && pos > 0.99f;
+	const float now = direct ? juce::MathConstants<float>::pi : start + pos * (pan ? 7.0f / 6.0f : 1.0f) * (end - start);
+	const float from = pan || s.getMinimum() < 0 ? (start + end) * 0.5f : start;
 	auto arc = [&](float a, float b, juce::Colour col) {
 		juce::Path p;
 		p.addCentredArc(c.x, c.y, rad - 1, rad - 1, 0, juce::jmin(a, b), juce::jmax(a, b), true);
@@ -46,7 +49,8 @@ void EditorLook::drawRotarySlider(juce::Graphics &g, int x, int y, int w, int h,
 		g.strokePath(p, juce::PathStrokeType(2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 	};
 	arc(start, end, tl::line);
-	arc(from, now, tl::green);
+	if (!direct)
+		arc(from, now, tl::green);
 	const float r = rad - 5;
 	g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3c3d40), c.x, c.y - r, juce::Colour(0xff151517), c.x, c.y + r, false));
 	g.fillEllipse(c.x - r, c.y - r, 2 * r, 2 * r);
@@ -129,7 +133,8 @@ Control::Control(XpanderProcessor &proc, const juce::String &id, const juce::Str
 	auto &s = proc.params();
 	auto *p = s.getParameter(id);
 	jassert(p != nullptr);
-	if (dynamic_cast<juce::AudioParameterChoice *>(p) != nullptr) {
+	const bool pan = id.startsWith("pan");
+	if (!pan && dynamic_cast<juce::AudioParameterChoice *>(p) != nullptr) {
 		m_combo = std::make_unique<juce::ComboBox>();
 		m_combo->addItemList(p->getAllValueStrings(), 1);
 		m_ca = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(s, id, *m_combo);
@@ -152,6 +157,11 @@ Control::Control(XpanderProcessor &proc, const juce::String &id, const juce::Str
 		m_sa = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(s, id, *m_slider);
 		if (m_slider->getMinimum() < 0)
 			m_slider->textFromValueFunction = [](double v) { return (juce::roundToInt(v) > 0 ? "+" : "") + juce::String(juce::roundToInt(v)); };
+		if (pan) {
+			m_slider->getProperties().set("pan", true);
+			m_slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 62, 14);
+			m_slider->setDoubleClickReturnValue(true, edit::kPanMid);
+		}
 		m_slider->updateText();
 		addAndMakeVisible(*m_slider);
 	}
@@ -316,7 +326,8 @@ void EditorPanel::build()
 			{"VCF / VCA", "vcf_", {"freq", "res", "mode", "vca1", "vca2"}, {{"MOD", mods}}},
 			{"FM / LAG", "", {"fm_amp", "fm_dest", "lag_in", "lag_rate"}, {{"LAG", {"lag_legato", "lag_expo", "lag_equal"}}}}};
 		constexpr int cw = 106, ch = 116, pad = 10, gap = 12, sh = 24, sg = 5;
-		int total = 3 * gap;
+		constexpr int panW = 164;
+		int total = 4 * gap + panW;
 		for (const auto &s : list)
 			total += (s.knobs.size() > 4 ? 3 : 2) * cw + 2 * pad + (s.knobs.size() > 4 ? 0 : 60);
 		int x = (kWidth - total) / 2;
@@ -343,6 +354,29 @@ void EditorPanel::build()
 				sy += sh + sg;
 			}
 			x += w + gap;
+		}
+		// VOICE PAN: the unit's own, whatever the patch
+		m_boxes.push_back({0, "VOICE PAN", {x, y, panW, h}});
+		constexpr int pw = 70, ph = 77;
+		for (int v = 0; v < edit::kVoices; ++v)
+			add(0, "pan" + juce::String(v + 1), {x + (panW - 2 * pw) / 2 + (v % 2) * pw, y + kTitle + 3 + (v / 2) * ph, pw, ph - 5}, "VOICE " + juce::String(v + 1));
+		const std::pair<const char *, std::array<int, 6>> sets[] = {
+			{"SPREAD", {0, 1, 2, 4, 5, 6}}, {"CENTRE", {3, 3, 3, 3, 3, 3}}, {"ALTERNATE L / R", {0, 6, 0, 6, 0, 6}}};
+		int sy = y + kTitle + 2 * ch + 4 + (h - 6 - kTitle - 2 * ch - 4 - 3 * sh - 2 * sg) / 2;
+		for (const auto &[name, places] : sets) {
+			auto b = std::make_unique<juce::TextButton>(name);
+			b->setBounds(x + 12, sy, panW - 24, sh);
+			b->onClick = [this, places = places] {
+				for (int v = 0; v < edit::kVoices; ++v)
+					if (auto *q = m_proc.params().getParameter("pan" + juce::String(v + 1))) {
+						q->beginChangeGesture();
+						q->setValueNotifyingHost(q->convertTo0to1(float(places[size_t(v)])));
+						q->endChangeGesture();
+					}
+			};
+			addChildComponent(*b);
+			m_panButtons.push_back(std::move(b));
+			sy += sh + sg;
 		}
 	}
 	// A section on one line: its title at the left, knobs, selectors, switches.
@@ -460,6 +494,8 @@ void EditorPanel::showPage(int page)
 		m_tabs[size_t(i)]->setToggleState(i == page, juce::dontSendNotification);
 	for (auto &[p, c] : m_controls)
 		c->setVisible(p == page);
+	for (auto &b : m_panButtons)
+		b->setVisible(page == 0);
 	for (auto &b : m_rSections)
 		b->setVisible(page == kRandom);
 	for (juce::Component *k : std::initializer_list<juce::Component *>{&m_rPlayable, &m_rAmount, &m_rRoll, &m_rUndo})

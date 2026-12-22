@@ -214,6 +214,31 @@ int main(int argc, char **argv)
 	check(shut < open - 15 && none < all - 20 && route2 < open - 10, "the edits are heard on a held note");
 	a.run(0.5, {juce::MidiMessage::noteOff(1, 48)});
 
+	// VOICE PAN, between other edits, and as the unit shows it.
+	auto pans = [&] { const auto m = a.p.ram(); return std::vector<int>(m.begin() + fw::kPans, m.begin() + fw::kPans + 6); };
+	const auto shownPans = [&] { std::vector<int> s; for (int v = 1; v <= 6; ++v) s.push_back(a.get("pan" + juce::String(v))); return s; };
+	check(pans() == std::vector<int>{0, 1, 2, 4, 5, 6} && shownPans() == pans(), "the voices are spread at the start, and the pan knobs show it");
+	int bad = 0;
+	for (int k = 0; k < 40; ++k) { // to the PAN page and back, each time from another page
+		const auto was = a.buffer();
+		const auto &q = edit::params()[size_t(r.nextInt(187))];
+		const int v = 1 + r.nextInt(6), to = r.nextInt(8), val = q.min + r.nextInt(q.max - q.min + 1);
+		auto expect = was;
+		expect[size_t(q.byte)] = q.mask != 0 ? uint8_t(val ? was[size_t(q.byte)] | q.mask : was[size_t(q.byte)] & ~q.mask) : uint8_t(val);
+		auto want6 = pans();
+		want6[size_t(v - 1)] = to;
+		a.set("pan" + juce::String(v), to);
+		a.set(q.id, val);
+		a.run(0.35);
+		bad += a.buffer() != expect || pans() != want6 || shownPans() != want6;
+	}
+	check(bad == 0, "40 pan edits among other edits: each lands, nothing else moves (" + juce::String(bad) + " wrong)");
+	for (int v = 1; v <= 6; ++v)
+		a.set("pan" + juce::String(v), v % 2 ? 0 : 6);
+	a.p.selectUnitPatch(12);
+	a.run(0.8);
+	check(pans() == std::vector<int>{0, 6, 0, 6, 0, 6}, "alternate, kept through a patch change");
+
 	// Loading from outside: into the edit buffer, the unit's own programs untouched.
 	const auto before = a.p.ram();
 	auto mine = factory[60];
@@ -273,7 +298,7 @@ int main(int argc, char **argv)
 	Rig b(512);
 	b.p.setStateInformation(state.getData(), int(state.getSize()));
 	b.run(0.6);
-	check(b.buffer() == was && b.wrong() == 0 && b.p.ccOf("vcf_res") == 20, "a session brings back the edited sound, the knobs and the CCs");
+	check(b.buffer() == was && b.wrong() == 0 && b.get("pan2") == 6 && b.get("pan3") == 0 && b.p.ccOf("vcf_res") == 20, "a session brings back the edited sound, the knobs and the CCs");
 
 	// MULTI: the editor waits, and a preset brings the unit back to SINGLE.
 	b.run(0.5, {juce::MidiMessage(std::vector<uint8_t>{0xf0, 0x10, 0x02, 0x0d, 0x02, 0x00, 0xf7}.data(), 7)});
@@ -290,6 +315,8 @@ int main(int argc, char **argv)
 		const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]);
 		dir.createDirectory();
 		a.p.selectUnitPatch(60);
+		for (int v = 1; v <= 6; ++v)
+			a.set("pan" + juce::String(v), std::array<int, 6>{0, 6, 1, 5, 3, 7}[size_t(v - 1)]);
 		a.run(0.5);
 		std::unique_ptr<juce::AudioProcessorEditor> e(a.p.createEditor());
 		a.run(0.3);

@@ -213,7 +213,7 @@ private:
 	xpander::edit::Rows m_wantRows;
 	xpander::edit::Message m_out{}; // the edit on its way: sent once its page is open
 	bool m_selectSent = false, m_rowsDirty = false;
-	int m_nextEdit = 0, m_confirm = 0, m_confirmParam = -1, m_confirmValue = 0, m_wait = 0, m_snapGap = 0;
+	int m_nextEdit = 0, m_confirm = 0, m_confirmParam = -1, m_confirmValue = 0, m_wait = 0, m_settle = 0, m_snapGap = 0;
 	// a patch to load, or a program to select or store: message thread to audio thread
 	struct Job {
 		int program = -1; // -1: the current one, its place borrowed
@@ -233,6 +233,7 @@ private:
 	juce::SpinLock m_snapLock;
 	xpander::edit::Patch m_snap{};
 	xpander::edit::Rows m_snapRows;
+	xpander::edit::Pans m_snapPans{};
 	bool m_snapNew = false;
 	// message thread
 	xpander::edit::Patch m_shown{}, m_beforeRandom{};

@@ -137,6 +137,22 @@ inline const std::vector<Param> &params()
 	return list;
 }
 
+// The voices' pan in SINGLE mode: not in the patch but the unit's own (MASTER PAGE, PAN), one byte a
+// voice. DIR: out of the mix, only at the voice's own output.
+constexpr int kVoices = 6, kPanPage = 0x61, kPanMid = 3;
+inline const char *const kPan[] = {"LEFT", "LF2", "LF1", "MID", "RT1", "RT2", "RIGHT", "DIR", nullptr};
+using Pans = std::array<uint8_t, kVoices>;
+inline const std::vector<Param> &pans()
+{
+	static const std::vector<Param> list = [] {
+		std::vector<Param> l;
+		for (int v = 0; v < kVoices; ++v)
+			l.push_back({"pan" + std::to_string(v + 1), "VOICE " + std::to_string(v + 1) + " PAN", kPanPage, 0, 0x08 + v, v, 0, 7, kPan, 0});
+		return l;
+	}();
+	return list;
+}
+
 constexpr int kMatrixByte = 128, kNameByte = 188, kRows = 20, kPerDest = 6;
 
 // A page select and the edit behind it: what one change puts on the wire.

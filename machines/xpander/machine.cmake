@@ -32,7 +32,7 @@ set_source_files_properties(${XPANDER_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTO
 lemus_machine(xpander instrument)
 # Transistor Labs fork: UNIT XP, the ob-poly-xp engine with a full editor. Its own company, codes and
 # bundle ID, so it installs beside Lemus's ob-poly-xp.
-lemus_plugin(xpander NAME "UNIT XP" CODE Utxp VERSION 0.1.1 STAGE beta STANDALONE MIDI_OUT
+lemus_plugin(xpander NAME "UNIT XP" CODE Utxp VERSION 0.1.2 STAGE beta STANDALONE MIDI_OUT
   COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.unitxp"
   DESCRIPTION "Oberheim Xpander emulation (Lemus ob-poly-xp engine) with a full parameter editor. Not affiliated with Oberheim.")
 set_property(SOURCE ${XPANDER_DIR}/plugin/EditorPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS

@@ -12,6 +12,11 @@ VERSION, PICS, OUT = sys.argv[1:4]
 BLUE, DARK, INK, GREY = map(colors.HexColor, ('#526291', '#1f1f21', '#1c1e23', '#5b616c'))
 W, H = A4
 HISTORY = [
+    ('0.1.2 beta', [
+        'VOICE PAN on the first page: where each of the six voices sits in the stereo field, with SPREAD, CENTRE and '
+        'ALTERNATE L / R. Automatable, and a MIDI controller for each. It is the unit\u2019s own setting, so it stays '
+        'as it is when you change patch.',
+    ]),
     ('0.1.1 beta', [
         'HIDE UNIT / SHOW UNIT in the bar: hide the Xpander\u2019s own panel and keep only the editor, in a much smaller '
         'window. Show the unit, the editor or both; the choice is saved with your project.',

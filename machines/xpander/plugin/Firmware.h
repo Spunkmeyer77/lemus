@@ -18,6 +18,8 @@ constexpr int kMulti = 0x483f;      // 1: MULTI PATCH mode
 constexpr int kChannel = 0x5256;    // the basic channel, 0-15
 constexpr int kTakesPrograms = 0x525b, kTakesSysex = 0x525d; // MIDI ENABLES: PATCH, SYSTEMX
 
+constexpr int kPans = 0x5228;       // the voices' pan in SINGLE mode, 0-7 each
+
 // A stored single patch: 130 bytes packed, and its name apart.
 constexpr int kStored = 130, kNames = 0x5b50, kStoredName = 6, kPrograms = 100;
 using Image = std::array<uint8_t, kStored + kStoredName>;
@@ -28,7 +30,17 @@ inline edit::Patch editBuffer(const Ram &r)
 	std::copy_n(r.begin() + kEditBuffer, edit::kPatchBytes, p.begin());
 	return p;
 }
-inline bool pageOpen(const Ram &r, int page, int sub) { return r[kPage] == page && r[kSub] == sub && r[kPageLast] == page && r[kSubLast] == sub; }
+inline edit::Pans pans(const Ram &r)
+{
+	edit::Pans p;
+	std::copy_n(r.begin() + kPans, p.size(), p.begin());
+	return p;
+}
+// The PAN page leaves the last-written pair as it was.
+inline bool pageOpen(const Ram &r, int page, int sub)
+{
+	return r[kPage] == page && r[kSub] == sub && (page == edit::kPanPage || (r[kPageLast] == page && r[kSubLast] == sub));
+}
 inline Image image(const Ram &r, int program)
 {
 	Image i;
