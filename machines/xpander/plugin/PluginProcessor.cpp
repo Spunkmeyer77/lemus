@@ -36,7 +36,251 @@ juce::AudioProcessorValueTreeState::ParameterLayout XpanderProcessor::layout()
 	const auto attrs = juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return juce::String(v, 2); });
 	l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("volume", 1), "Volume", juce::NormalisableRange<float>(0.0f, 10.0f),
 	                                                  8.0f, attrs));
+	using namespace xpander::edit;
+	auto choices = [](const char *const *c) {
+		juce::StringArray a;
+		for (; *c != nullptr; ++c)
+			a.add(*c);
+		return a;
+	};
+	for (const auto &p : xpander::edit::params()) {
+		const juce::ParameterID id(p.id, 1);
+		if (p.choices != nullptr)
+			l.add(std::make_unique<juce::AudioParameterChoice>(id, p.name, choices(p.choices), 0));
+		else if (p.mask != 0)
+			l.add(std::make_unique<juce::AudioParameterBool>(id, p.name, false));
+		else
+			l.add(std::make_unique<juce::AudioParameterInt>(id, p.name, p.min, p.max, 0));
+	}
+	for (int i = 1; i <= kRows; ++i) {
+		const auto n = juce::String(i);
+		l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("mod" + n + "_src", 1), "Mod " + n + " Source", choices(kModSource), kNoSource));
+		l.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID("mod" + n + "_amt", 1), "Mod " + n + " Amount", -63, 63, 0));
+		l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("mod" + n + "_qnt", 1), "Mod " + n + " Quantize", false));
+		l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("mod" + n + "_dst", 1), "Mod " + n + " Destination", choices(kDest), 0));
+	}
 	return l;
+}
+
+// ---- UNIT XP -------------------------------------------------------------------------------------
+
+namespace {
+
+// Where the single patch's edit buffer sits in the battery RAM (main software 1.2), or -1 while it
+// isn't measured: the knobs then edit the unit but don't follow it.
+constexpr int kEditBuffer = -1;
+
+// The controllers a new instance answers to (the General MIDI 2 sound controllers where one fits).
+constexpr const char *kDefaultCcs = "74=vcf_freq;71=vcf_res;73=env2_att;75=env2_dec;79=env2_sus;72=env2_rel;76=lfo1_speed;77=lfo1_amp";
+
+// SYSTEMX on (MASTER, MIDI, ENABLES), without which the firmware takes no edits; a unit starts with
+// it off. The soft key only toggles, so it is pressed only when the display doesn't underline it.
+void enableSysex(xpander::Machine &m, const uint8_t *rom)
+{
+	auto tap = [&](int col, int row) {
+		m.main().setSwitch(col, row, true);
+		m.idle(2400);
+		m.main().setSwitch(col, row, false);
+		m.idle(2400);
+	};
+	tap(1, 7);
+	tap(3, 1);
+	tap(3, 2);
+	m.idle(4800);
+	for (int d = 0; d < 3; ++d) {
+		const auto at = xpander::displayText(rom, m.main().display(), d).find("SYSTEMX");
+		if (at != std::string::npos && (m.main().display()[size_t(d)][at] & 1) == 0)
+			tap(3, 0);
+	}
+	tap(3, 6); // the VCO 1 page, where a unit starts
+}
+
+} // namespace
+
+void XpanderProcessor::parameterChanged(const juce::String &id, float value)
+{
+	if (m_syncing && juce::MessageManager::existsAndIsCurrentThread())
+		return; // set from the unit's own patch: nothing to send back
+	using namespace xpander::edit;
+	if (id.startsWith("mod")) {
+		const int row = id.substring(3).getIntValue() - 1;
+		if (row >= 0 && row < kRows)
+			m_pendingRows.fetch_or(1u << row);
+	} else {
+		const auto &list = xpander::edit::params();
+		for (size_t i = 0; i < list.size(); ++i)
+			if (id == juce::StringRef(list[i].id.c_str())) {
+				m_pendingEdit[i] = juce::jlimit(list[i].min, list[i].max, juce::roundToInt(value));
+				break;
+			}
+	}
+	m_lastEditMs = juce::Time::getMillisecondCounter();
+}
+
+// One waiting edit into MIDI IN, when the line is idle and the firmware has had a moment with the last
+// one. The values a moving knob has already left are skipped.
+void XpanderProcessor::sendEdit(xpander::Machine &m, int samples)
+{
+	using namespace xpander::edit;
+	m_editGap = juce::jmax(0, m_editGap - samples);
+	if (m_editGap > 0 || m.main().midiInPending() > 0)
+		return;
+	Message out;
+	auto send = [&] {
+		for (const auto b : out)
+			m.main().midiIn(b);
+		m_editGap = int(m_rate * 0.010); // the 19 bytes take 6 ms; 4 ms to act on them
+	};
+	const auto &list = xpander::edit::params();
+	const int n = int(list.size());
+	// The matrix takes its turn between the other parameters.
+	for (int k = 0; k <= n; ++k) {
+		const int i = (m_nextEdit + k) % (n + 1);
+		if (i < n) {
+			const int v = m_pendingEdit[size_t(i)].exchange(kNoEdit);
+			if (v == kNoEdit)
+				continue;
+			out = pageEdit(list[size_t(i)], v);
+		} else {
+			const uint32_t rows = m_pendingRows.exchange(0);
+			for (int r = 0; r < kRows; ++r)
+				if ((rows >> r) & 1) {
+					const auto &p = m_rowParams[size_t(r)];
+					m_wantRows[size_t(r)] = {int(p.source->load()), int(p.amount->load()), int(p.quantize->load()), int(p.dest->load())};
+				}
+			const bool more = m_matrix.next(m_wantRows, out);
+			uint32_t refused = 0;
+			for (int r = 0; r < kRows; ++r)
+				refused |= uint32_t(m_matrix.refused(m_wantRows, r)) << r;
+			m_refused = refused;
+			if (!more)
+				continue;
+		}
+		m_nextEdit = (i + 1) % (n + 1);
+		m_lastEditMs = juce::Time::getMillisecondCounter();
+		send();
+		return;
+	}
+	// All sent: a look at the unit's edit buffer, for the knobs, some 20 times a second.
+	m_snapGap -= samples;
+	if (kEditBuffer < 0 || m_snapGap > 0 || juce::Time::getMillisecondCounter() - m_lastEditMs.load() < 250)
+		return;
+	const juce::SpinLock::ScopedTryLockType l(m_snapLock);
+	if (!l.isLocked())
+		return;
+	m_snapGap = int(m_rate * 0.05);
+	Patch now;
+	std::copy_n(m.main().ram().begin() + juce::jmax(0, kEditBuffer), kPatchBytes, now.begin());
+	if (now != m_snap) {
+		m_snap = now;
+		m_snapNew = true;
+		m_wantRows = rowsOf(now);
+		m_matrix.setUnit(m_wantRows);
+	}
+}
+
+void XpanderProcessor::timerCallback()
+{
+	using namespace xpander::edit;
+	const int learned = m_learned.exchange(-1);
+	if (learned >= 0 && m_learnId.isNotEmpty()) {
+		setCc(m_learnId, learned);
+		m_learnId.clear();
+	}
+	for (size_t cc = 0; cc < 128; ++cc) {
+		const int v = m_ccValue[cc].exchange(-1);
+		if (v < 0)
+			continue;
+		if (auto *p = m_params.getParameter(m_ccId[cc]))
+			p->setValueNotifyingHost(float(v) / 127.0f);
+	}
+	Patch now;
+	{
+		const juce::SpinLock::ScopedTryLockType l(m_snapLock);
+		if (!l.isLocked() || !m_snapNew)
+			return;
+		m_snapNew = false;
+		now = m_snap;
+	}
+	const juce::ScopedValueSetter<bool> syncing(m_syncing, true);
+	auto set = [this](const juce::String &id, int v) {
+		auto *p = m_params.getParameter(id);
+		const float to = p->convertTo0to1(float(v));
+		if (std::abs(p->getValue() - to) > 1e-5f)
+			p->setValueNotifyingHost(to);
+	};
+	const auto &list = xpander::edit::params();
+	for (size_t i = 0; i < list.size(); ++i)
+		if (m_pendingEdit[i].load() == kNoEdit)
+			set(list[i].id, valueOf(now, list[i]));
+	const auto rows = rowsOf(now);
+	for (int r = 0; r < kRows; ++r) {
+		if ((m_pendingRows.load() >> r) & 1)
+			continue;
+		const auto n = "mod" + juce::String(r + 1);
+		set(n + "_src", rows[size_t(r)].source);
+		set(n + "_amt", rows[size_t(r)].amount);
+		set(n + "_qnt", rows[size_t(r)].quantize);
+		set(n + "_dst", rows[size_t(r)].dest);
+	}
+	m_patchName = juce::String(nameOf(now)).trim();
+	if (m_patchName.isEmpty())
+		m_patchName = "(no name)";
+}
+
+bool XpanderProcessor::takeController(const juce::MidiMessage &msg)
+{
+	if (!msg.isController() || msg.getControllerNumber() >= 120)
+		return false;
+	const auto cc = size_t(msg.getControllerNumber());
+	if (m_learning.exchange(false)) {
+		m_learned = int(cc);
+		return true;
+	}
+	if (!m_ccMapped[cc].load())
+		return false;
+	m_ccValue[cc] = msg.getControllerValue();
+	return true;
+}
+
+int XpanderProcessor::ccOf(const juce::String &id) const
+{
+	for (int cc = 0; cc < 128; ++cc)
+		if (m_ccId[size_t(cc)] == id)
+			return cc;
+	return -1;
+}
+
+void XpanderProcessor::setCc(const juce::String &id, int cc)
+{
+	for (size_t i = 0; i < 128; ++i)
+		if (m_ccId[i] == id || int(i) == cc) {
+			m_ccMapped[i] = false;
+			m_ccId[i].clear();
+		}
+	if (cc >= 0 && cc < 120 && m_params.getParameter(id) != nullptr) {
+		m_ccId[size_t(cc)] = id;
+		m_ccMapped[size_t(cc)] = true;
+	}
+}
+
+juce::String XpanderProcessor::saveCcMap() const
+{
+	juce::StringArray a;
+	for (size_t i = 0; i < 128; ++i)
+		if (m_ccId[i].isNotEmpty())
+			a.add(juce::String(int(i)) + "=" + m_ccId[i]);
+	return a.joinIntoString(";");
+}
+
+void XpanderProcessor::loadCcMap(const juce::String &text)
+{
+	for (size_t i = 0; i < 128; ++i) {
+		m_ccMapped[i] = false;
+		m_ccId[i].clear();
+	}
+	for (const auto &e : juce::StringArray::fromTokens(text, ";", ""))
+		setCc(e.fromFirstOccurrenceOf("=", false, false), e.getIntValue());
 }
 
 XpanderProcessor::XpanderProcessor(const std::vector<const juce::MemoryBlock *> &main,
@@ -48,8 +292,23 @@ XpanderProcessor::XpanderProcessor(const std::vector<const juce::MemoryBlock *> 
 			  b = b.withOutput(n, juce::AudioChannelSet::mono(), false);
 		  return b;
 	  }()),
-	  m_params(*this, nullptr, "XPANDER", layout()), m_artwork(std::move(artwork))
+	  m_params(*this, nullptr, "XPANDER", layout()), m_artwork(std::move(artwork)), m_pendingEdit(xpander::edit::params().size())
 {
+	for (auto &e : m_pendingEdit)
+		e = kNoEdit;
+	for (auto &v : m_ccValue)
+		v = -1;
+	for (const auto &p : xpander::edit::params())
+		m_params.addParameterListener(p.id, this);
+	for (int i = 0; i < xpander::edit::kRows; ++i) {
+		const auto n = "mod" + juce::String(i + 1);
+		for (const char *k : {"_src", "_amt", "_qnt", "_dst"})
+			m_params.addParameterListener(n + k, this);
+		m_rowParams[size_t(i)] = {m_params.getRawParameterValue(n + "_src"), m_params.getRawParameterValue(n + "_amt"),
+		                          m_params.getRawParameterValue(n + "_qnt"), m_params.getRawParameterValue(n + "_dst")};
+	}
+	loadCcMap(kDefaultCcs);
+	startTimerHz(60);
 	m_volume = m_params.getRawParameterValue("volume");
 	m_queue.reserve(256);
 	m_midiOutBytes.reserve(256);
@@ -80,6 +339,7 @@ XpanderProcessor::XpanderProcessor(const std::vector<const juce::MemoryBlock *> 
 
 XpanderProcessor::~XpanderProcessor()
 {
+	stopTimer();
 	m_cancelWarm = true;
 	if (m_warmThread.joinable())
 		m_warmThread.join();
@@ -105,8 +365,11 @@ std::unique_ptr<xpander::Machine> XpanderProcessor::newMachine(const std::vector
 	m->main().setMemoryProtect(m_protect.load());
 	if (live)
 		m->powerOn();
-	else
+	else {
 		xpander::boot(*m);
+		if (ram != nullptr)
+			enableSysex(*m, m_mainRom.data());
+	}
 	return m;
 }
 
@@ -259,7 +522,11 @@ void XpanderProcessor::collectMidiOut(xpander::Machine &m, juce::MidiBuffer &out
 		}
 		if (status == 0xf0) {
 			if (b == 0xf7) {
-				out.addEvent(m_midiOutBytes.data(), int(m_midiOutBytes.size()), sample);
+				// With SYSTEMX on the unit reports every page and edit (0A, 0B, 0E, 0F): kept in, so a
+				// host that routes MIDI back can't loop them. Dumps go out.
+				const uint8_t op = m_midiOutBytes.size() > 3 ? m_midiOutBytes[3] : 0;
+				if (op < 0x0a || op > 0x0f || m_midiOutBytes[1] != 0x10)
+					out.addEvent(m_midiOutBytes.data(), int(m_midiOutBytes.size()), sample);
 				m_midiOutBytes.clear();
 			}
 			continue;
@@ -347,8 +614,10 @@ void XpanderProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Midi
 	};
 	for (const auto meta : midi) {
 		run(juce::jlimit(0, n, meta.samplePosition));
-		feedMidi(m, meta.getMessage());
+		if (!takeController(meta.getMessage()))
+			feedMidi(m, meta.getMessage());
 	}
+	sendEdit(m, n); // behind the block's own notes
 	run(n);
 	m_asleep.store(m.asleep(), std::memory_order_relaxed);
 	collectMidiOut(m, out, juce::jmax(0, n - 1));
@@ -431,6 +700,7 @@ void XpanderProcessor::getStateInformation(juce::MemoryBlock &destData)
 	auto state = m_params.copyState();
 	state.setProperty("model", modelVersion(), nullptr);
 	state.setProperty("protect", m_protect.load(), nullptr);
+	state.setProperty("ccs", saveCcMap(), nullptr);
 	state.setProperty("power", m_powered.load(), nullptr);
 	const auto r = ram();
 	if (!r.empty())
@@ -448,6 +718,7 @@ void XpanderProcessor::setStateInformation(const void *data, int sizeInBytes)
 	m_modelVersion = juce::jlimit(1, kModelVersion, int(state.getProperty("model", 1)));
 	m_protect = bool(state.getProperty("protect", false));
 	m_powered = bool(state.getProperty("power", true));
+	loadCcMap(state.getProperty("ccs", kDefaultCcs).toString());
 	juce::MemoryBlock block;
 	std::vector<uint8_t> r;
 	if (block.fromBase64Encoding(state.getProperty("ram").toString()) && block.getSize() == size_t(kRamSize)) {
@@ -456,9 +727,14 @@ void XpanderProcessor::setStateInformation(const void *data, int sizeInBytes)
 	}
 	state.removeProperty("model", nullptr);
 	state.removeProperty("protect", nullptr);
+	state.removeProperty("ccs", nullptr);
 	state.removeProperty("power", nullptr);
 	state.removeProperty("ram", nullptr);
 	m_params.replaceState(state);
+	// The session's sound is in its battery RAM: the knobs that just moved are not edits.
+	for (auto &e : m_pendingEdit)
+		e = kNoEdit;
+	m_pendingRows = 0;
 	if (!r.empty())
 		setRam(r);
 }

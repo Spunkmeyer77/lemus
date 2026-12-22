@@ -1,3 +1,15 @@
+# UNIT XP (Transistor Labs fork)
+
+The Xpander machine below with an editor under its face: all 187 parameters of a single patch and the
+20-row modulation matrix as host parameters, and a MIDI controller for any of them (right click,
+MIDI learn). Edits go into the firmware as the unit's own SysEx (`plugin/EditParams.h`). Control
+numbers and flag bits were checked against [XplorerEditor](https://github.com/xplorer2716/XplorerEditor)
+(AGPL-3.0). `xpanderedittest` and `xpanderpanelshot DIR` check the editor without ROMs.
+
+**Not yet run against the firmware.** To do with the ROMs: the edit buffer's address
+(`kEditBuffer` in `plugin/PluginProcessor.cpp`), so the knobs follow the patch; that SYSTEMX is
+switched on at the start; each control; the slot order of the matrix after a patch change.
+
 # Oberheim Xpander
 
 Emulation of the Oberheim Xpander, the six-voice analog synthesizer module (1984): main software

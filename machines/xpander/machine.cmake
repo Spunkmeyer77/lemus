@@ -15,19 +15,26 @@ juce_add_binary_data(lemus_xpander_fonts HEADER_NAME XpanderFonts.h NAMESPACE Xp
   ${XPANDER_DIR}/fonts/NimbusSansNarrow-Regular.ttf
   ${XPANDER_DIR}/fonts/NimbusSansNarrow-Bold.ttf
 )
-juce_add_binary_data(lemus_xpander_panel HEADER_NAME XpanderPanel.h NAMESPACE XpanderPanel SOURCES ${XPANDER_DIR}/docs/panel.json)
+juce_add_binary_data(lemus_xpander_panel HEADER_NAME XpanderPanel.h NAMESPACE XpanderPanel SOURCES ${XPANDER_DIR}/docs/panel.json
+  ${XPANDER_DIR}/brand/tl_icon_white.svg ${XPANDER_DIR}/brand/tl_wordmark_white.svg)
 
 set(XPANDER_PLUGIN_SOURCES
   ${XPANDER_DIR}/plugin/PluginProcessor.cpp
   ${XPANDER_DIR}/plugin/PluginEditor.cpp
   ${XPANDER_DIR}/plugin/HardwareView.cpp
+  ${XPANDER_DIR}/plugin/EditorPanel.cpp
 )
 set(XPANDER_PLUGIN_INCLUDES ${XPANDER_DIR}/plugin ${LEMUS_ROOT_DIR} ${LEMUS_MACHINES_DIR})
 set_source_files_properties(${XPANDER_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${XPANDER_PLUGIN_INCLUDES}")
 
 lemus_machine(xpander instrument)
-lemus_plugin(xpander NAME "ob-poly-xp" CODE Oxpp VERSION 0.1.5 STAGE beta STANDALONE MIDI_OUT
-  DESCRIPTION "Emulation of the Oberheim Xpander. Not affiliated with Oberheim.")
+# Transistor Labs fork: UNIT XP, the ob-poly-xp engine with a full editor. Its own company, codes and
+# bundle ID, so it installs beside Lemus's ob-poly-xp.
+lemus_plugin(xpander NAME "UNIT XP" CODE Utxp VERSION 0.1.0 STAGE alpha STANDALONE MIDI_OUT
+  COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.unitxp"
+  DESCRIPTION "Oberheim Xpander emulation (Lemus ob-poly-xp engine) with a full parameter editor. Not affiliated with Oberheim.")
+set_property(SOURCE ${XPANDER_DIR}/plugin/EditorPanel.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  UNIT_XP_VERSION="${LEMUS_PLUGIN_xpander_VERSION}")
 function(lemus_add_xpander target)
   target_sources(${target} PRIVATE ${XPANDER_DIR}/xpander.cpp ${XPANDER_PLUGIN_SOURCES})
   target_link_libraries(${target} PRIVATE lemus_xpandercore lemus_xpander_fonts lemus_xpander_panel)
@@ -65,3 +72,14 @@ target_link_libraries(xpandercorners PRIVATE lemus_xpandercore lemus_xpander_fon
 # The model's blocks alone, held against ngspice by tools/spice/suite.py.
 add_executable(xpandercircuitrun ${XPANDER_DIR}/tools/circuitrun/main.cpp)
 target_link_libraries(xpandercircuitrun PRIVATE lemus_xpandercore)
+
+# The editor's parameter table and matrix logic alone, no ROMs (tools/edittest).
+add_executable(xpanderedittest ${XPANDER_DIR}/tools/edittest/main.cpp)
+
+# Pictures of the editor's pages, no ROMs needed (tools/panelshot).
+juce_add_console_app(xpanderpanelshot PRODUCT_NAME "xpanderpanelshot")
+target_sources(xpanderpanelshot PRIVATE ${XPANDER_DIR}/tools/panelshot/main.cpp ${XPANDER_PLUGIN_SOURCES})
+target_include_directories(xpanderpanelshot PRIVATE ${XPANDER_PLUGIN_INCLUDES})
+target_compile_definitions(xpanderpanelshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(xpanderpanelshot PRIVATE lemus_xpandercore lemus_xpander_fonts lemus_xpander_panel
+  juce::juce_audio_utils juce::juce_audio_processors juce::juce_recommended_config_flags)

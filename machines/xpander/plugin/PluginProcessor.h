@@ -12,6 +12,7 @@
 #include "xpander/core/machine.h"
 
 #include "host/Artwork.h"
+#include "EditParams.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -21,7 +22,8 @@
 #include <thread>
 #include <vector>
 
-class XpanderProcessor : public juce::AudioProcessor, public lemus::ArtworkUser {
+class XpanderProcessor : public juce::AudioProcessor, public lemus::ArtworkUser,
+                         private juce::AudioProcessorValueTreeState::Listener, private juce::Timer {
 public:
 	// main: the four main-board EPROMs in order (U8, U7, U6, U5); voice: U912, U914. patches:
 	// Oberheim's factory single patches as SysEx dumps (FACTORY1.SYX), or null: a new unit then has
@@ -66,6 +68,18 @@ public:
 	juce::AudioProcessorValueTreeState &params() { return m_params; }
 	bool romsLoaded() const { return m_romOk; }
 
+	// UNIT XP. Every sound parameter is a host parameter; an edit goes into the firmware as its own
+	// SysEx (EditParams.h), and the knobs follow the unit's edit buffer.
+	juce::String patchName() const { return m_patchName; } // message thread; "" until read
+	bool patchKnown() const { return m_patchName.isNotEmpty(); }
+	bool rowRefused(int row) const { return (m_refused.load() >> row) & 1; } // six sources per destination
+	// MIDI control: a controller number per parameter, learnt from the next one that moves. A mapped
+	// controller moves its parameter and doesn't reach the unit.
+	void learn(const juce::String &paramId) { m_learnId = paramId, m_learned = -1, m_learning = paramId.isNotEmpty(); }
+	const juce::String &learning() const { return m_learnId; }
+	int ccOf(const juce::String &paramId) const;
+	void setCc(const juce::String &paramId, int cc); // -1: none
+
 	// Panel -> machine, queued for the audio thread.
 	void setSwitch(int column, int row, bool down);
 	void turnEncoder(int encoder, int steps);
@@ -101,6 +115,12 @@ public:
 
 private:
 	static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+	void parameterChanged(const juce::String &id, float value) override;
+	void timerCallback() override;
+	void sendEdit(xpander::Machine &m, int samples);
+	bool takeController(const juce::MidiMessage &);
+	void loadCcMap(const juce::String &);
+	juce::String saveCcMap() const;
 	// A unit with this battery RAM. Warm (a plugin load, a session: not a power-on): the firmware's
 	// start (core/warm.h boot, about 3 s) run ahead here. Live (POWER): only reset; the audio thread
 	// runs the start in real time, as the unit does.
@@ -138,6 +158,33 @@ private:
 	mutable juce::SpinLock m_displayLock;
 	Display m_display;
 	xpander::Solvers m_solvers;
+
+	// UNIT XP
+	static constexpr int kNoEdit = -1000;
+	std::vector<std::atomic<int>> m_pendingEdit; // the latest value only, per parameter
+	std::atomic<uint32_t> m_pendingRows{0};      // matrix rows edited
+	struct RowParams {
+		std::atomic<float> *source, *amount, *quantize, *dest;
+	};
+	std::array<RowParams, xpander::edit::kRows> m_rowParams{};
+	std::atomic<uint32_t> m_refused{0};
+	std::atomic<juce::uint32> m_lastEditMs{0};
+	// audio thread
+	xpander::edit::Matrix m_matrix;
+	xpander::edit::Rows m_wantRows;
+	int m_nextEdit = 0, m_editGap = 0, m_snapGap = 0;
+	// the unit's edit buffer, copied by the audio thread for the message thread
+	juce::SpinLock m_snapLock;
+	xpander::edit::Patch m_snap{};
+	bool m_snapNew = false;
+	// message thread
+	juce::String m_patchName, m_learnId;
+	bool m_syncing = false;
+	std::array<juce::String, 128> m_ccId;
+	std::array<std::atomic<bool>, 128> m_ccMapped{};
+	std::array<std::atomic<int>, 128> m_ccValue{};
+	std::atomic<bool> m_learning{false};
+	std::atomic<int> m_learned{-1};
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(XpanderProcessor)
 };
