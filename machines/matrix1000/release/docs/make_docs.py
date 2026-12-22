@@ -206,6 +206,9 @@ manual = [
 history = [
     chapter('Update History',
             P('UNIT 1000 by Transistor Labs. Newest version first.'),
+            Paragraph('Version 1.1.3', h2),
+            P('\u2022 HIDE EDITOR / SHOW EDITOR in the unit\u2019s bar: shrink the window to the unit\u2019s own panel and '
+              'back. The choice is saved with your project.'),
             Paragraph('Version 1.1.2', h2),
             P('\u2022 Unit patches chosen in PRESETS are selected by typing their number on the unit\u2019s panel keys, '
               'so the display always follows, whatever the unit\u2019s MIDI settings.'),
