@@ -162,7 +162,14 @@ void Matrix1000Processor::loadPatch(const matrix1000::presets::Patch &p)
 	// 275 bytes: 88 ms at MIDI speed, and a moment for the firmware to set the voices.
 	queueTimed(matrix1000::presets::sysex(p, 0x0d, 0), 0.12);
 	m_lastEditMs = 0;
-	m_readAt = juce::Time::getMillisecondCounter() + 400; // the knobs follow
+	// The knobs follow, once everything queued (a patch number being typed too) has gone out.
+	double queued = 0.0;
+	{
+		const juce::SpinLock::ScopedLockType l(m_queueLock);
+		for (const auto &t : m_script)
+			queued += t.gap;
+	}
+	m_readAt = juce::Time::getMillisecondCounter() + juce::uint32(400 + queued * 1000.0);
 }
 
 void Matrix1000Processor::selectUnitPatch(int number)

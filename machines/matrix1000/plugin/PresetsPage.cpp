@@ -244,9 +244,18 @@ void PresetsPage::load(int row)
 	}
 	// A unit patch is selected on the unit (its display shows the number); a library preset goes into
 	// the edit buffer, as an editor sends it.
-	if (r.library)
-		m_proc.loadPatch(lib.entries()[size_t(r.index)].patch);
-	else
+	if (r.library) {
+		// A preset that is also in the unit (an imported factory bank, say): its number is selected
+		// first, so the display shows it. The preset's own data still follows into the edit buffer, so
+		// the sound is right even if that slot has changed since the last scan.
+		const auto &patch = lib.entries()[size_t(r.index)].patch;
+		for (int n = 0; n < 1000; ++n)
+			if (lib.unitKnown[size_t(n)] && lib.unitPatches[size_t(n)] == patch) {
+				m_proc.selectUnitPatch(n);
+				break;
+			}
+		m_proc.loadPatch(patch);
+	} else
 		m_proc.selectUnitPatch(r.index);
 	m_proc.currentPreset = r.library ? r.index : -1;
 	m_proc.currentUnitPatch = r.library ? -1 : r.index;
