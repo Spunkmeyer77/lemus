@@ -406,8 +406,8 @@ void EditorPanel::build()
 		return w;
 	};
 	const std::vector<Item> env{{"delay", 66}, {"att", 66}, {"dec", 66}, {"sus", 66}, {"rel", 66}, {"amp", 66}, {"multi", 78}, {"reset", 78},
-	                            {"free", 90}, {"dadr", 78}, {"gated", 78}, {"ext", 84}, {"lfo", 88}, {"lfosrc", 92}};
-	const std::vector<Item> lfo{{"speed", 74}, {"amp", 74}, {"wave", 116}, {"sample", 104}, {"retrig", 108}, {"point", 74}, {"lag", 80}};
+	                            {"free", 84}, {"dadr", 96}, {"gated", 78}, {"ext", 84}, {"lfo", 88}, {"lfosrc", 92}};
+	const std::vector<Item> lfo{{"speed", 74}, {"amp", 74}, {"wave", 116}, {"sample", 112}, {"retrig", 108}, {"point", 84}, {"lag", 80}};
 	const std::vector<Item> trk{{"in", 96}, {"p1", 70}, {"p2", 70}, {"p3", 70}, {"p4", 70}, {"p5", 70}};
 	const std::vector<Item> rmp{{"rate", 74}, {"multi", 80}, {"gated", 80}, {"ext", 84}, {"lfo", 88}, {"lfosrc", 96}};
 	auto stack = [&](int page, const char *title, const char *pre, const std::vector<Item> &items, int n, int x) {
@@ -431,8 +431,8 @@ void EditorPanel::build()
 		m_boxes.push_back({4, juce::String(i + 1), r, i});
 		add(4, n + "_src", {r.getX() + 34, r.getY() + 16, 116, 26}, "-");
 		add(4, n + "_dst", {r.getX() + 34, r.getY() + 50, 116, 26}, "-");
-		add(4, n + "_amt", {r.getX() + 156, r.getY() + 6, 70, mh - 12}, "AMOUNT");
-		add(4, n + "_qnt", {r.getX() + 230, r.getY() + 34, 48, 24}, "QNT");
+		add(4, n + "_amt", {r.getX() + 152, r.getY() + 6, 70, mh - 12}, "AMOUNT");
+		add(4, n + "_qnt", {r.getX() + 224, r.getY() + 34, 56, 24}, "STEPS");
 	}
 }
 
@@ -557,6 +557,21 @@ void EditorPanel::paint(juce::Graphics &g)
 				g.drawText("THIS DESTINATION HAS ITS SIX SOURCES", b.area.withTrimmedLeft(34).withTrimmedTop(b.area.getHeight() - 14), juce::Justification::centredLeft);
 			}
 		}
+	}
+	if (m_page == 3) {
+		// What the two are for, over their stacks: the names alone don't say.
+		juce::Rectangle<int> ramps, tracks;
+		for (const auto &b : m_boxes)
+			if (b.page == 3) {
+				auto &r = b.title.startsWith("RAMP") ? ramps : tracks;
+				r = r.isEmpty() ? b.area : r.getUnion(b.area);
+			}
+		g.setColour(tl::cyan);
+		g.setFont(font(12.0f, false));
+		g.drawFittedText("RAMPS rise from nothing to full after a note starts: use them to fade a modulation in.",
+		                 ramps.withY(ramps.getY() - 26).withHeight(22), juce::Justification::centred, 1);
+		g.drawFittedText("TRACKS bend a source into another shape with five points: 0 15 31 47 63 changes nothing.",
+		                 tracks.withY(tracks.getY() - 26).withHeight(22), juce::Justification::centred, 1);
 	}
 	if (m_page == kRandom) {
 		g.setColour(tl::dim);

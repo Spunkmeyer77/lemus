@@ -109,4 +109,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: UNIT XP ${{ inputs.tag }}
           prerelease: ${{ contains(inputs.tag, 'beta') }}
-          body: "UNIT XP by Transistor Labs: the Lemus ob-poly-xp Oberheim Xpander emulation with a full parameter editor. macOS: the .pkg installer; Windows: the Setup.exe. The update history is attached. Uses the same ROM files as ob-poly-xp. AGPL-3.0, source in this repository."
+          body: "UNIT XP by Transistor Labs: the Lemus ob-poly-xp Oberheim Xpander emulation with a full parameter editor. macOS: the .pkg installer; Windows: the Setup.exe. The manual and the update history are attached. Uses the same ROM files as ob-poly-xp. AGPL-3.0, source in this repository."

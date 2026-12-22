@@ -316,8 +316,9 @@ int main(int argc, char **argv)
 		dir.createDirectory();
 		a.p.selectUnitPatch(60);
 		for (int v = 1; v <= 6; ++v)
-			a.set("pan" + juce::String(v), std::array<int, 6>{0, 6, 1, 5, 3, 7}[size_t(v - 1)]);
-		a.run(0.5);
+			a.set("pan" + juce::String(v), std::array<int, 6>{0, 1, 2, 4, 5, 6}[size_t(v - 1)]);
+		a.p.setCc("vcf_res", 71);
+		a.run(1.0);
 		std::unique_ptr<juce::AudioProcessorEditor> e(a.p.createEditor());
 		a.run(0.3);
 		save(*e, dir.getChildFile("window.png"), 1.0f);

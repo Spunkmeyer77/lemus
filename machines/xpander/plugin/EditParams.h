@@ -27,26 +27,30 @@ struct Param {
 	int mask = 0;                         // a switch: its bit of the byte
 };
 
-inline const char *const kFilterMode[] = {"1P LOW", "2P LOW", "3P LOW", "4P LOW", "1P HIGH", "2P HIGH", "3P HIGH", "2P BAND",
-                                          "4P BAND", "2P NOTCH", "3P PHASE", "2H+1L", "3H+1L", "2N+1L", "3PH+1L", nullptr};
+// The names are today's, not the unit's own: its LEV 1 is the pitch bend, LEV 2 the mod wheel, PRES the
+// aftertouch, LAG the glide (checked on the firmware). The IDs keep the unit's.
+inline const char *const kFilterMode[] = {"LOW 6 dB", "LOW 12 dB", "LOW 18 dB", "LOW 24 dB", "HIGH 6 dB", "HIGH 12 dB", "HIGH 18 dB",
+                                          "BAND 2-POLE", "BAND 4-POLE", "NOTCH", "PHASER", "HIGH 12+LOW 6", "HIGH 18+LOW 6",
+                                          "NOTCH+LOW 6", "PHASER+LOW 6", nullptr};
 inline const char *const kFmDest[] = {"VCO 1", "VCF", nullptr};
 inline const char *const kLfoWave[] = {"TRI", "UP SAW", "DN SAW", "SQUARE", "RANDOM", "NOISE", "SAMPLE", nullptr};
-inline const char *const kRetrig[] = {"OFF", "SINGLE", "MULTI", "EXTRIG", nullptr};
-inline const char *const kLfoSource[] = {"LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "VIB", nullptr};
+inline const char *const kRetrig[] = {"OFF", "SINGLE", "MULTI", "EXT TRIG", nullptr};
+inline const char *const kLfoSource[] = {"LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "VIBRATO", nullptr};
 constexpr int kNoSource = 27;
-// The unit's LAG is GLIDE here (its IDs stay "lag"), and the LFOs' own LAG is SMOOTH.
-#define UXP_SOURCES "KBD", "GLIDE", "VEL", "RVEL", "PRES", "TRK 1", "TRK 2", "TRK 3", "RMP 1", "RMP 2", "RMP 3", "RMP 4", "ENV 1", \
-	"ENV 2", "ENV 3", "ENV 4", "ENV 5", "PED 1", "PED 2", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "VIB", "LEV 1", "LEV 2"
+#define UXP_SOURCES "KEYBOARD", "GLIDE", "VELOCITY", "REL VELOCITY", "AFTERTOUCH", "TRACK 1", "TRACK 2", "TRACK 3", "RAMP 1", "RAMP 2", \
+	"RAMP 3", "RAMP 4", "ENV 1", "ENV 2", "ENV 3", "ENV 4", "ENV 5", "PEDAL 1", "PEDAL 2", "LFO 1", "LFO 2", "LFO 3", "LFO 4", \
+	"LFO 5", "VIBRATO", "BEND", "MOD WHEEL"
 inline const char *const kSource[] = {UXP_SOURCES, nullptr};
 inline const char *const kModSource[] = {UXP_SOURCES, "OFF", nullptr};
 #undef UXP_SOURCES
 constexpr int kDests = 47;
 inline const char *const kDest[] = {
-	"VCO1 FRQ", "VCO1 PW", "VCO1 VOL", "VCO2 FRQ", "VCO2 PW", "VCO2 VOL", "VCF FRQ", "VCF RES", "VCA1 VOL", "VCA2 VOL",
-	"LFO1 SPD", "LFO1 AMP", "LFO2 SPD", "LFO2 AMP", "LFO3 SPD", "LFO3 AMP", "LFO4 SPD", "LFO4 AMP", "LFO5 SPD", "LFO5 AMP",
-	"ENV1 DLY", "ENV1 ATK", "ENV1 DCY", "ENV1 REL", "ENV1 AMP", "ENV2 DLY", "ENV2 ATK", "ENV2 DCY", "ENV2 REL", "ENV2 AMP",
-	"ENV3 DLY", "ENV3 ATK", "ENV3 DCY", "ENV3 REL", "ENV3 AMP", "ENV4 DLY", "ENV4 ATK", "ENV4 DCY", "ENV4 REL", "ENV4 AMP",
-	"ENV5 DLY", "ENV5 ATK", "ENV5 DCY", "ENV5 REL", "ENV5 AMP", "FM AMOUNT", "GLIDE TIME", nullptr};
+	"VCO 1 FREQ", "VCO 1 PW", "VCO 1 VOL", "VCO 2 FREQ", "VCO 2 PW", "VCO 2 VOL", "VCF FREQ", "VCF RES", "VCA 1 VOL", "VCA 2 VOL",
+	"LFO 1 SPEED", "LFO 1 AMP", "LFO 2 SPEED", "LFO 2 AMP", "LFO 3 SPEED", "LFO 3 AMP", "LFO 4 SPEED", "LFO 4 AMP", "LFO 5 SPEED", "LFO 5 AMP",
+	"ENV 1 DELAY", "ENV 1 ATTACK", "ENV 1 DECAY", "ENV 1 RELEASE", "ENV 1 AMP", "ENV 2 DELAY", "ENV 2 ATTACK", "ENV 2 DECAY", "ENV 2 RELEASE", "ENV 2 AMP",
+	"ENV 3 DELAY", "ENV 3 ATTACK", "ENV 3 DECAY", "ENV 3 RELEASE", "ENV 3 AMP", "ENV 4 DELAY", "ENV 4 ATTACK", "ENV 4 DECAY", "ENV 4 RELEASE", "ENV 4 AMP",
+	"ENV 5 DELAY", "ENV 5 ATTACK", "ENV 5 DECAY", "ENV 5 RELEASE", "ENV 5 AMP", "FM AMOUNT", "GLIDE TIME",
+	nullptr};
 
 struct PageSub {
 	int page, sub;
@@ -79,7 +83,7 @@ inline const std::vector<Param> &params()
 		};
 		auto group = [&](const std::string &i, const std::string &t, int p, int b) { pre = i + "_", title = t + " ", page = p, base = b; };
 		auto mods = [&](int byte) {
-			sw("keyb", "KEYBD", 1, byte, 1), sw("lag", "GLIDE", 2, byte, 2), sw("lev1", "LEV 1", 3, byte, 4), sw("vib", "VIB", 4, byte, 8);
+			sw("keyb", "KEYS", 1, byte, 1), sw("lag", "GLIDE", 2, byte, 2), sw("lev1", "BEND", 3, byte, 4), sw("vib", "VIBRATO", 4, byte, 8);
 		};
 		for (int n = 1; n <= 2; ++n) {
 			const auto s = std::to_string(n);
@@ -106,8 +110,8 @@ inline const std::vector<Param> &params()
 			const auto s = std::to_string(n);
 			group("lfo" + s, "LFO " + s, 0x2f + n, 23 + 7 * (n - 1));
 			num("speed", "SPEED", 0x08, 0, 63), num("amp", "AMP", 0x0d, 6, 63), num("wave", "WAVE", 0x09, 3, 6, kLfoWave);
-			num("sample", "SAMPLE", 0x0a, 5, 26, kSource), num("retrig", "RETRIG MODE", 0x1a, 1, 3, kRetrig, 0, 1);
-			num("point", "RETRIG PT", 0x0b, 4, 63);
+			num("sample", "SAMPLE FROM", 0x0a, 5, 26, kSource), num("retrig", "RESTART", 0x1a, 1, 3, kRetrig, 0, 1);
+			num("point", "START POINT", 0x0b, 4, 63);
 			sw("lag", "SMOOTH", 0x00, 2, 1);
 		}
 		for (int n = 1; n <= 5; ++n) {
@@ -115,8 +119,8 @@ inline const std::vector<Param> &params()
 			group("env" + s, "ENV " + s, 0x27 + n, 58 + 8 * (n - 1));
 			num("delay", "DELAY", 0x08, 2, 63), num("att", "ATTACK", 0x09, 3, 63), num("dec", "DECAY", 0x0a, 4, 63);
 			num("sus", "SUSTAIN", 0x0b, 5, 63), num("rel", "RELEASE", 0x0c, 6, 63), num("amp", "AMP", 0x0d, 7, 63);
-			sw("reset", "RESET", 0x01, 0, 1), sw("free", "FREERUN", 0x02, 0, 0x80), sw("dadr", "DADR", 0x03, 0, 0x40);
-			sw("multi", "MULTI", 0x09, 0, 4), sw("ext", "EXTRIG", 0x0a, 0, 0x10), sw("lfo", "LFOTRIG", 0x0b, 0, 0x20);
+			sw("reset", "RESET", 0x01, 0, 1), sw("free", "FREE RUN", 0x02, 0, 0x80), sw("dadr", "NO SUSTAIN", 0x03, 0, 0x40);
+			sw("multi", "MULTI", 0x09, 0, 4), sw("ext", "EXT TRIG", 0x0a, 0, 0x10), sw("lfo", "LFO TRIG", 0x0b, 0, 0x20);
 			sw("gated", "GATED", 0x0d, 0, 8);
 			num("lfosrc", "LFO SOURCE", 0x0c, 1, 5, kLfoSource, 0, 1);
 		}
@@ -130,8 +134,8 @@ inline const std::vector<Param> &params()
 		for (int n = 1; n <= 4; ++n) {
 			const auto s = std::to_string(n);
 			group("rmp" + s, "RAMP " + s, 0x3f + n, 116 + 3 * (n - 1));
-			num("rate", "RATE", 0x09, 0, 63), num("lfosrc", "LFO SOURCE", 0x0c, 2, 5, kLfoSource, 0, 1);
-			sw("multi", "MULTI", 0x09, 1, 1), sw("ext", "EXTRIG", 0x0a, 1, 2), sw("lfo", "LFOTRIG", 0x0b, 1, 4), sw("gated", "GATED", 0x0d, 1, 8);
+			num("rate", "TIME", 0x09, 0, 63), num("lfosrc", "LFO SOURCE", 0x0c, 2, 5, kLfoSource, 0, 1);
+			sw("multi", "MULTI", 0x09, 1, 1), sw("ext", "EXT TRIG", 0x0a, 1, 2), sw("lfo", "LFO TRIG", 0x0b, 1, 4), sw("gated", "GATED", 0x0d, 1, 8);
 		}
 		return l;
 	}();
