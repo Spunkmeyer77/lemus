@@ -169,16 +169,17 @@ void Matrix1000Processor::selectUnitPatch(int number)
 {
 	if (number < 0 || number > 999)
 		return;
-	queueTimed({0xf0, 0x10, 0x06, 0x0a, uint8_t(number / 100), 0xf7}, 0.03);
-	std::vector<uint8_t> pc;
-	for (int ch = 0; ch < 16; ++ch) {
-		pc.push_back(uint8_t(0xc0 | ch));
-		pc.push_back(uint8_t(number % 100));
+	const int digits[] = {number / 100, (number / 10) % 10, number % 10};
+	{
+		const juce::SpinLock::ScopedLockType l(m_queueLock);
+		for (const int d : digits) {
+			m_script.push_back({{}, 0.06, d, true});  // pressed long enough for the panel scan
+			m_script.push_back({{}, 0.06, d, false});
+		}
 	}
-	queueTimed(std::move(pc), 0.15);
-	queueTimed({0xf0, 0x10, 0x06, 0x0c, 0xf7}, 0.03); // bank unlocked again, as after a librarian
 	m_lastEditMs = 0;
-	m_readAt = juce::Time::getMillisecondCounter() + 450; // the knobs follow
+	m_readAt = juce::Time::getMillisecondCounter() + 700; // the knobs follow
+	m_programChanged = false;
 }
 
 void Matrix1000Processor::storePatch(int slot, const matrix1000::presets::Patch &p)
@@ -762,6 +763,8 @@ void Matrix1000Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::M
 		if (l.isLocked() && !m_script.empty()) {
 			scripted = true;
 			if (m_scriptWait == 0 && m.board().midiInPending() == 0) {
+				if (m_script.front().key >= 0)
+					m.board().setKey(m_script.front().key, m_script.front().down);
 				for (const auto b : m_script.front().bytes)
 					m.board().midiIn(b);
 				m_scriptWait = int(m_script.front().gap * m_rate);

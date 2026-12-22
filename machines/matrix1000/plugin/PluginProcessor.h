@@ -75,9 +75,8 @@ public:
 	matrix1000::presets::Library &library() { return m_library; }
 	// A patch into the unit's edit buffer (as an editor sends it); the knobs follow.
 	void loadPatch(const matrix1000::presets::Patch &p);
-	// Patch 000-999 selected on the unit itself, as a program change does: Set Bank, then Program
-	// Change (sent on all 16 channels, so it reaches the unit whatever its MIDI channel). The display
-	// shows the number and the knobs follow.
+	// Patch 000-999 selected on the unit itself, its three digits typed on the panel's keys as a
+	// player does (whatever the unit's MIDI settings). The display shows the number; the knobs follow.
 	void selectUnitPatch(int number);
 	// A patch into memory slot 000-199, as a librarian stores it (Set Bank, the patch, bank unlocked).
 	void storePatch(int slot, const matrix1000::presets::Patch &p);
@@ -191,6 +190,8 @@ private:
 	struct Timed {
 		std::vector<uint8_t> bytes;
 		double gap;
+		int key = -1; // a panel key instead of bytes (0-9 the digits)
+		bool down = false;
 	};
 	std::deque<Timed> m_script; // under m_queueLock
 	int m_scriptWait = 0;       // audio thread
