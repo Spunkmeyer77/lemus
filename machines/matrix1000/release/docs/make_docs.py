@@ -206,6 +206,9 @@ manual = [
 history = [
     chapter('Update History',
             P('UNIT 1000 by Transistor Labs. Newest version first.'),
+            Paragraph('Version 1.1.4', h2),
+            P('\u2022 A preset in My presets that is identical to a patch in the unit (such as the imported factory '
+              'banks) now also selects that patch number, so the unit\u2019s display follows.'),
             Paragraph('Version 1.1.3', h2),
             P('\u2022 HIDE EDITOR / SHOW EDITOR in the unit\u2019s bar: shrink the window to the unit\u2019s own panel and '
               'back. The choice is saved with your project.'),
