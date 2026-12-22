@@ -16,6 +16,8 @@ HISTORY = [
         'VOICE PAN on the first page: where each of the six voices sits in the stereo field, with SPREAD, CENTRE and '
         'ALTERNATE L / R. Automatable, and a MIDI controller for each. It is the unit\u2019s own setting, so it stays '
         'as it is when you change patch.',
+        'Clearer labels: LAG is now GLIDE (GLIDE INPUT, GLIDE TIME), in the switches and the matrix too; FM AMP and DEST are '
+        'FM AMOUNT and FM TO; the LFOs\u2019 LAG is SMOOTH.',
     ]),
     ('0.1.1 beta', [
         'HIDE UNIT / SHOW UNIT in the bar: hide the Xpander\u2019s own panel and keep only the editor, in a much smaller '

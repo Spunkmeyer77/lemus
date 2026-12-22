@@ -279,8 +279,8 @@ Control *EditorPanel::add(int page, const juce::String &id, juce::Rectangle<int>
 		for (const auto &p : edit::params())
 			if (id == juce::StringRef(p.id.c_str())) {
 				text = p.name;
-				for (const char *pre : {"VCO 1 ", "VCO 2 ", "VCF ", "LAG ", "FM "})
-					if (text.startsWith(pre)) {
+				for (const char *pre : {"VCO 1 ", "VCO 2 ", "VCF ", "GLIDE "})
+					if ((p.mask != 0 || *pre == 'V') && text.startsWith(pre)) {
 						text = text.fromFirstOccurrenceOf(pre, false, false);
 						break;
 					}
@@ -324,7 +324,7 @@ void EditorPanel::build()
 			{"VCO 1", "vco1_", {"freq", "detune", "pw", "vol"}, {{"WAVE", {"tri", "saw", "pulse"}}, {"MOD", mods}}},
 			{"VCO 2", "vco2_", {"freq", "detune", "pw", "vol"}, {{"WAVE", {"tri", "saw", "pulse", "noise"}}, {"MOD", mods}, {"SYNC", {"sync"}}}},
 			{"VCF / VCA", "vcf_", {"freq", "res", "mode", "vca1", "vca2"}, {{"MOD", mods}}},
-			{"FM / LAG", "", {"fm_amp", "fm_dest", "lag_in", "lag_rate"}, {{"LAG", {"lag_legato", "lag_expo", "lag_equal"}}}}};
+			{"FM / GLIDE", "", {"fm_amp", "fm_dest", "lag_in", "lag_rate"}, {{"GLIDE", {"lag_legato", "lag_expo", "lag_equal"}}}}};
 		constexpr int cw = 106, ch = 116, pad = 10, gap = 12, sh = 24, sg = 5;
 		constexpr int panW = 164;
 		int total = 4 * gap + panW;
@@ -446,7 +446,7 @@ void EditorPanel::buildRandom()
 	m_boxes.push_back({kRandom, "WHAT TO RANDOMIZE", a});
 	m_boxes.push_back({kRandom, "AMOUNT", b});
 	m_boxes.push_back({kRandom, "ROLL", c});
-	const std::pair<const char *, int> secs[] = {{"VCO 1", P::RVco1}, {"VCO 2", P::RVco2}, {"VCF / VCA", P::RVcf}, {"FM / LAG", P::RFmLag},
+	const std::pair<const char *, int> secs[] = {{"VCO 1", P::RVco1}, {"VCO 2", P::RVco2}, {"VCF / VCA", P::RVcf}, {"FM / GLIDE", P::RFmLag},
 	                                             {"ENVELOPES", P::REnv}, {"LFOS", P::RLfo}, {"RAMP / TRACK", P::RRamp}, {"MATRIX", P::RMatrix}};
 	int i = 0;
 	for (const auto &[name, bit] : secs) {

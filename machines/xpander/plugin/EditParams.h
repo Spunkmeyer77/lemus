@@ -34,7 +34,8 @@ inline const char *const kLfoWave[] = {"TRI", "UP SAW", "DN SAW", "SQUARE", "RAN
 inline const char *const kRetrig[] = {"OFF", "SINGLE", "MULTI", "EXTRIG", nullptr};
 inline const char *const kLfoSource[] = {"LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "VIB", nullptr};
 constexpr int kNoSource = 27;
-#define UXP_SOURCES "KBD", "LAG", "VEL", "RVEL", "PRES", "TRK 1", "TRK 2", "TRK 3", "RMP 1", "RMP 2", "RMP 3", "RMP 4", "ENV 1", \
+// The unit's LAG is GLIDE here (its IDs stay "lag"), and the LFOs' own LAG is SMOOTH.
+#define UXP_SOURCES "KBD", "GLIDE", "VEL", "RVEL", "PRES", "TRK 1", "TRK 2", "TRK 3", "RMP 1", "RMP 2", "RMP 3", "RMP 4", "ENV 1", \
 	"ENV 2", "ENV 3", "ENV 4", "ENV 5", "PED 1", "PED 2", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5", "VIB", "LEV 1", "LEV 2"
 inline const char *const kSource[] = {UXP_SOURCES, nullptr};
 inline const char *const kModSource[] = {UXP_SOURCES, "OFF", nullptr};
@@ -45,7 +46,7 @@ inline const char *const kDest[] = {
 	"LFO1 SPD", "LFO1 AMP", "LFO2 SPD", "LFO2 AMP", "LFO3 SPD", "LFO3 AMP", "LFO4 SPD", "LFO4 AMP", "LFO5 SPD", "LFO5 AMP",
 	"ENV1 DLY", "ENV1 ATK", "ENV1 DCY", "ENV1 REL", "ENV1 AMP", "ENV2 DLY", "ENV2 ATK", "ENV2 DCY", "ENV2 REL", "ENV2 AMP",
 	"ENV3 DLY", "ENV3 ATK", "ENV3 DCY", "ENV3 REL", "ENV3 AMP", "ENV4 DLY", "ENV4 ATK", "ENV4 DCY", "ENV4 REL", "ENV4 AMP",
-	"ENV5 DLY", "ENV5 ATK", "ENV5 DCY", "ENV5 REL", "ENV5 AMP", "FM AMP", "LAG RATE", nullptr};
+	"ENV5 DLY", "ENV5 ATK", "ENV5 DCY", "ENV5 REL", "ENV5 AMP", "FM AMOUNT", "GLIDE TIME", nullptr};
 
 struct PageSub {
 	int page, sub;
@@ -78,7 +79,7 @@ inline const std::vector<Param> &params()
 		};
 		auto group = [&](const std::string &i, const std::string &t, int p, int b) { pre = i + "_", title = t + " ", page = p, base = b; };
 		auto mods = [&](int byte) {
-			sw("keyb", "KEYBD", 1, byte, 1), sw("lag", "LAG", 2, byte, 2), sw("lev1", "LEV 1", 3, byte, 4), sw("vib", "VIB", 4, byte, 8);
+			sw("keyb", "KEYBD", 1, byte, 1), sw("lag", "GLIDE", 2, byte, 2), sw("lev1", "LEV 1", 3, byte, 4), sw("vib", "VIB", 4, byte, 8);
 		};
 		for (int n = 1; n <= 2; ++n) {
 			const auto s = std::to_string(n);
@@ -97,9 +98,9 @@ inline const std::vector<Param> &params()
 		num("vca1", "VCA 1", 0x0c, 3, 63), num("vca2", "VCA 2", 0x0d, 4, 63);
 		mods(5);
 		group("fm", "FM", 0x23, 18);
-		num("amp", "AMP", 0x08, 0, 63), num("dest", "DEST", 0x09, 1, 1, kFmDest);
-		group("lag", "LAG", 0x23, 18);
-		num("in", "INPUT", 0x0b, 2, 26, kSource), num("rate", "RATE", 0x0c, 3, 63);
+		num("amp", "AMOUNT", 0x08, 0, 63), num("dest", "TO", 0x09, 1, 1, kFmDest);
+		group("lag", "GLIDE", 0x23, 18);
+		num("in", "INPUT", 0x0b, 2, 26, kSource), num("rate", "TIME", 0x0c, 3, 63);
 		sw("legato", "LEGATO", 0x03, 4, 4), sw("expo", "EXPO", 0x08, 4, 2), sw("equal", "EQUAL TIME", 0x0b, 4, 1);
 		for (int n = 1; n <= 5; ++n) {
 			const auto s = std::to_string(n);
@@ -107,7 +108,7 @@ inline const std::vector<Param> &params()
 			num("speed", "SPEED", 0x08, 0, 63), num("amp", "AMP", 0x0d, 6, 63), num("wave", "WAVE", 0x09, 3, 6, kLfoWave);
 			num("sample", "SAMPLE", 0x0a, 5, 26, kSource), num("retrig", "RETRIG MODE", 0x1a, 1, 3, kRetrig, 0, 1);
 			num("point", "RETRIG PT", 0x0b, 4, 63);
-			sw("lag", "LAG", 0x00, 2, 1);
+			sw("lag", "SMOOTH", 0x00, 2, 1);
 		}
 		for (int n = 1; n <= 5; ++n) {
 			const auto s = std::to_string(n);
