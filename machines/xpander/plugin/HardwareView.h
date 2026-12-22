@@ -46,6 +46,8 @@ public:
 	bool keyStateChanged(bool isKeyDown) override;
 	void focusLost(FocusChangeType) override;
 
+	std::function<void()> onFaceWanted; // REAR or ? was pressed: they draw on the unit's face
+
 	// Tools and tests.
 	void timerCallbackForTests() { timerCallback(); }
 	void showRear(bool on);

@@ -1137,6 +1137,8 @@ void HardwareView::mouseDown(const juce::MouseEvent &e)
 	}
 	if (e.position.y >= float(kPanelHeight)) {
 		const int hit = m_bar.hit(e.position);
+		if ((hit == lemus::panel::Bar::kHelp || hit == m_barRear) && onFaceWanted)
+			onFaceWanted();
 		if (hit == lemus::panel::Bar::kHelp)
 			m_help = true;
 		else if (hit == m_barRear) {

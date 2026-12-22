@@ -2088,8 +2088,13 @@ void LemusEditor::refresh()
 void LemusEditor::componentMovedOrResized(juce::Component &c, bool, bool wasResized)
 {
 	// The machine editor resized itself (its own corner): follow it.
-	if (wasResized && !m_layingOut && &c == m_inner.get())
+	if (wasResized && !m_layingOut && &c == m_inner.get()) {
+		// and its limits, which a panel hidden or shown changes
+		if (auto *k = m_inner->getConstrainer())
+			m_constrainer.setSizeLimits(k->getMinimumWidth(), k->getMinimumHeight() + kBarHeight, k->getMaximumWidth(),
+			                            k->getMaximumHeight() + kBarHeight);
 		setSize(c.getWidth(), c.getHeight() + kBarHeight);
+	}
 }
 
 void LemusEditor::paint(juce::Graphics &g)
