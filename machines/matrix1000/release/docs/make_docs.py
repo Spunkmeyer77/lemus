@@ -206,6 +206,10 @@ manual = [
 history = [
     chapter('Update History',
             P('UNIT 1000 by Transistor Labs. Newest version first.'),
+            Paragraph('Version 1.1.5', h2),
+            P('\u2022 Knobs respond in real time: a cutoff sweep, or any other knob move, no longer freezes the sound.<br/>'
+              '\u2022 ENV 1 Sustain now works (it was changing ENV 2 Amplitude, a fault of the original firmware).<br/>'
+              '\u2022 VCA 2 ENV 2 set to 0 no longer crashes the unit (a fault of the original firmware).'),
             Paragraph('Version 1.1.4', h2),
             P('\u2022 A preset in My presets that is identical to a patch in the unit (such as the imported factory '
               'banks) now also selects that patch number, so the unit\u2019s display follows.'),
