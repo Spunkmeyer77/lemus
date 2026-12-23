@@ -135,8 +135,10 @@ def cover(c, d):
     c.drawCentredString(W / 2, H - 153 * mm, 'Oberheim Matrix-1000 emulation with a full parameter editor')
     c.setFillColor(BLUE); c.setFont('Helvetica-Bold', 14)
     c.drawCentredString(W / 2, H - 166 * mm, 'USER MANUAL   \u00b7   VERSION ' + VERSION)
+    c.setFillColor(colors.white); c.setFont('Helvetica-Bold', 12.5)
+    c.drawCentredString(W / 2, 111.3 * mm, 'NEW: MUCH FASTER KNOBS, WITH NO AUDIBLE LAG')
     iw = W - 30 * mm
-    c.drawImage('full.png', 15 * mm, 28 * mm, iw, iw * 565 / 1255)
+    c.drawImage('full.png', 15 * mm, 23.5 * mm, iw, iw * 565 / 1255)
     c.setFont('Helvetica', 8.5); c.setFillColor(colors.HexColor('#8d94a0'))
     c.drawCentredString(W / 2, 17 * mm, 'Sound engine: Lemus ob-poly-1000 (AGPL-3.0). Not affiliated with Oberheim.')
     c.drawCentredString(W / 2, 11 * mm, 'ticcoross@gmail.com   \u00b7   https://ticcoross.gumroad.com/')
@@ -166,6 +168,19 @@ story += chapter('Welcome',
     img('full.png'),
     box([P('The top half of the window is the Matrix-1000 itself: patch keys, display, VOLUME and POWER work as on the '
            'unit. The bottom half is the UNIT 1000 editor, which HIDE EDITOR folds away.', small)], title='At a glance'))
+
+story += chapter('New in Version 1.1.5: No More Lag',
+    P('<b>UNIT 1000 is now much faster.</b> In earlier versions, as on the original firmware, the sound froze while you '
+      'turned a knob. Now every knob answers as you move it, with <b>no audible lag</b>.'),
+    table([['', 'Version 1.1.4', 'Version 1.1.5'],
+           ['Longest freeze in a one-second filter sweep', '1.24 seconds', '<b>0.026 seconds</b> (about 47 times shorter)'],
+           ['Voices held by one VCF Freq move', '28 ms', '<b>3 ms</b>'],
+           ['Voices held by one VCA 1 move', '127 ms', '<b>9 ms</b>']],
+          [CW - 100 * mm, 35 * mm, 65 * mm]),
+    P('\u2022 <b>Filter sweeps by hand</b>, from a MIDI controller or from automation now work.<br/>'
+      '\u2022 <b>The sound is the same</b>: the original firmware and the same voices.<br/>'
+      '\u2022 <b>ENV 1 Sustain and VCA 2 ENV 2</b>, two faulty parameters of the original firmware, now work.'),
+    P('How it works: see Real-Time Knobs and Corrected Firmware Faults.', small))
 
 story += chapter('A Short History of Oberheim',
     P('Tom Oberheim founded Oberheim Electronics in Los Angeles in 1969. His first product was a ring modulator, which '
@@ -364,7 +379,7 @@ story += chapter('Presets',
            'them in with their names.', small)],
         title='Good to know'))
 
-story += chapter('Real-Time Knobs',
+story += chapter('Real-Time Knobs: No Audible Lag',
     P('On a real Matrix-1000, changing a parameter from a computer is slow. The unit\u2019s processor rebuilds part of '
       'the program that plays the voices after every change, and the sound stands still until it finishes. That is why '
       'smooth filter sweeps from an editor were never practical.'),
