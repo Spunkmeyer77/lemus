@@ -4,7 +4,7 @@ Two Oberheim synths as plugins for Mac and Windows, with every sound setting on 
 
 | | What it is | Version | Get it |
 |---|---|---|---|
-| **[UNIT 1000](#unit-1000)** | The Oberheim Matrix-1000 with a full editor | 1.1.4 | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT-1000-1.1.4-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT-1000-1.1.4-Windows-Setup.exe) |
+| **[UNIT 1000](#unit-1000)** | The Oberheim Matrix-1000 with a full editor | 1.1.5 | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-Windows-Setup.exe) |
 | **[UNIT XP](#unit-xp)** | The Oberheim Xpander with a full editor | 0.1.2 beta | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/unitxp-v0.1.2-beta/UNIT-XP-0.1.2-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/unitxp-v0.1.2-beta/UNIT-XP-0.1.2-Windows-Setup.exe) |
 
 Both run the synth's own original software on the [Lemus](https://lemusdev.org) emulation. **You need
@@ -23,15 +23,15 @@ UNIT 1000 adds the missing editor.
 - Loads and saves Matrix-1000 and Matrix-6 SysEx patches
 - A randomizer with undo
 
-**Download UNIT 1000 1.1.4**
+**Download UNIT 1000 1.1.5**
 
 | | Installer | Plugin only |
 |---|---|---|
-| **Mac** | [UNIT-1000-1.1.4-macOS.pkg](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT-1000-1.1.4-macOS.pkg) | [Audio Unit](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT-1000-1.1.4-macOS-AU.zip) · [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT-1000-1.1.4-macOS-VST3.zip) |
-| **Windows** | [UNIT-1000-1.1.4-Windows-Setup.exe](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT-1000-1.1.4-Windows-Setup.exe) | [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT-1000-1.1.4-Windows-VST3.zip) |
+| **Mac** | [UNIT-1000-1.1.5-macOS.pkg](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-macOS.pkg) | [Audio Unit](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-macOS-AU.zip) · [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-macOS-VST3.zip) |
+| **Windows** | [UNIT-1000-1.1.5-Windows-Setup.exe](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-Windows-Setup.exe) | [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-Windows-VST3.zip) |
 
-[User manual (PDF)](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT.1000.1.1.0.Manual.pdf) ·
-[Update history (PDF)](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.4/UNIT.1000.1.1.4.Update.History.pdf) ·
+[User manual (PDF)](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT.1000.1.1.0.Manual.pdf) ·
+[Update history (PDF)](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT.1000.1.1.5.Update.History.pdf) ·
 [Source code](https://github.com/Spunkmeyer77/lemus/tree/matrix1000-editor)
 
 ## UNIT XP
