@@ -6,6 +6,7 @@
 // holding a battery RAM (for lemus-render and Lemus AB scenes).
 #include "EditorPanel.h"
 #include "HardwareView.h"
+#include "PluginEditor.h"
 #include "PluginProcessor.h"
 
 #include "matrix1000/core/warm.h"
@@ -285,14 +286,38 @@ int main(int argc, char **argv)
 		return makeState(argv[2], argv[3]);
 	if (argc >= 3 && std::strcmp(argv[1], "--edits") == 0)
 		return editsTest(juce::File(argv[2]));
-	// UNIT 1000: --editor <dir> [page]: PNGs of the editor's pages, no ROMs needed (the face shows
-	// "ROMs missing"); for checking the editing panel's layout.
+	// UNIT 1000: --editor <dir> [rom dir]: PNGs of the editor's pages. Without ROMs the face shows
+	// "NO ROMS"; with them the unit is on, a patch loaded (the manual's pictures).
 	if (argc >= 3 && std::strcmp(argv[1], "--editor") == 0) {
-		Matrix1000Processor p(nullptr, nullptr);
+		juce::MemoryBlock os, pr, bk;
+		const bool roms = argc >= 4 && juce::File(argv[3]).getChildFile("m1000_1.11.u804").loadFileAsData(os) &&
+		                  juce::File(argv[3]).getChildFile("m1000_c2db.u803").loadFileAsData(pr);
+		const bool banks = roms && juce::File(argv[3]).getChildFile("m1000_banks01.syx").loadFileAsData(bk);
+		Matrix1000Processor p(roms ? &os : nullptr, roms ? &pr : nullptr, {}, banks ? &bk : nullptr);
 		std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor());
 		auto *panel = dynamic_cast<matrix1000::EditorPanel *>(ed->getChildComponent(1));
 		const juce::File dir = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
 		dir.createDirectory();
+		if (roms) {
+			p.waitForWarmUp();
+			p.prepareToPlay(48000, 480);
+			if (panel != nullptr)
+				panel->showPageForTests(5); // PRESETS: the unit's names are read
+			struct Pump final : juce::Timer {
+				explicit Pump(Matrix1000Processor &proc) : p(proc) { startTimer(10); }
+				void timerCallback() override
+				{
+					juce::AudioBuffer<float> b(2, 480);
+					juce::MidiBuffer m;
+					p.processBlock(b, m);
+					if (juce::Time::getMillisecondCounter() - start > 60000)
+						juce::MessageManager::getInstance()->stopDispatchLoop();
+				}
+				Matrix1000Processor &p;
+				juce::uint32 start = juce::Time::getMillisecondCounter();
+			} pump(p);
+			juce::MessageManager::getInstance()->runDispatchLoop();
+		}
 		// Page 6: the manual's example, the mod wheel (Lever 2) on bus 1 sweeping VCF Freq.
 		auto set = [&](const char *id, float v) {
 			if (auto *q = dynamic_cast<juce::RangedAudioParameter *>(p.params().getParameter(id)))
@@ -315,6 +340,13 @@ int main(int argc, char **argv)
 			out.setPosition(0);
 			out.truncate();
 			juce::PNGImageFormat().writeImageToStream(image, out);
+		}
+		if (auto *e = dynamic_cast<Matrix1000Editor *>(ed.get())) {
+			e->setEditorShown(false);
+			juce::FileOutputStream out(dir.getChildFile("hidden.png"));
+			out.setPosition(0);
+			out.truncate();
+			juce::PNGImageFormat().writeImageToStream(ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f), out);
 		}
 		return 0;
 	}

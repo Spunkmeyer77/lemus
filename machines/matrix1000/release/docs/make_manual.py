@@ -16,8 +16,8 @@ W, H = A4
 CW = W - 36 * mm
 
 for i in range(1, 9):
-    Image.open(f'{SHOTS}/editor-page{i}.png').crop((0, 150, 1255, 562)).save(f'panel{i}.png')
-Image.open(f'{SHOTS}/editor-page1.png').crop((0, 0, 1255, 150)).save('face.png')
+    Image.open(f'{SHOTS}/editor-page{i}.png').crop((0, 154, 1255, 565)).save(f'panel{i}.png')
+Image.open(f'{SHOTS}/editor-page1.png').crop((0, 0, 1255, 153)).save('face.png')
 Image.open(f'{SHOTS}/editor-page1.png').save('full.png')
 
 body = ParagraphStyle('b', fontName='Helvetica', fontSize=10, leading=14.5, spaceAfter=6, textColor=INK)
@@ -115,7 +115,7 @@ def flow():
             ax = x + bw + 3
             d.add(Line(ax, 17 * mm, ax + gap - 9, 17 * mm, strokeColor=BLUE, strokeWidth=2))
             d.add(Polygon([ax + gap - 9, 17 * mm + 4, ax + gap - 3, 17 * mm, ax + gap - 9, 17 * mm - 4], fillColor=BLUE, strokeColor=None))
-    d.add(String(CW / 2, 2 * mm, 'Real-time: the firmware reads controllers continuously, so the sweep is smooth.',
+    d.add(String(CW / 2, 2 * mm, 'The movement is stored in the patch: it works with any keyboard that has a mod wheel.',
                  fontName='Helvetica-Oblique', fontSize=8, fillColor=GREY, textAnchor='middle'))
     return d
 
@@ -136,7 +136,7 @@ def cover(c, d):
     c.setFillColor(BLUE); c.setFont('Helvetica-Bold', 14)
     c.drawCentredString(W / 2, H - 166 * mm, 'USER MANUAL   \u00b7   VERSION ' + VERSION)
     iw = W - 30 * mm
-    c.drawImage('full.png', 15 * mm, 28 * mm, iw, iw * 562 / 1255)
+    c.drawImage('full.png', 15 * mm, 28 * mm, iw, iw * 565 / 1255)
     c.setFont('Helvetica', 8.5); c.setFillColor(colors.HexColor('#8d94a0'))
     c.drawCentredString(W / 2, 17 * mm, 'Sound engine: Lemus ob-poly-1000 (AGPL-3.0). Not affiliated with Oberheim.')
     c.drawCentredString(W / 2, 11 * mm, 'ticcoross@gmail.com   \u00b7   https://ticcoross.gumroad.com/')
@@ -161,10 +161,11 @@ story += chapter('Welcome',
       'from the schematics.'),
     P('UNIT 1000 adds what the original never had: an editing panel with every parameter of the patch as a knob or a '
       'selector, all automatable from your DAW. Every change goes into the unit exactly as a hardware editor would '
-      'send it to a real Matrix-1000, so what you hear is the firmware\u2019s own sound.'),
+      'send it to a real Matrix-1000, so what you hear is the firmware\u2019s own sound. Unlike the real unit, it answers '
+      '<b>at once</b>: turn any knob while you play and you hear it move.'),
     img('full.png'),
     box([P('The top half of the window is the Matrix-1000 itself: patch keys, display, VOLUME and POWER work as on the '
-           'unit. The bottom half is the UNIT 1000 editor.', small)], title='At a glance'))
+           'unit. The bottom half is the UNIT 1000 editor, which HIDE EDITOR folds away.', small)], title='At a glance'))
 
 story += chapter('A Short History of Oberheim',
     P('Tom Oberheim founded Oberheim Electronics in Los Angeles in 1969. His first product was a ring modulator, which '
@@ -202,7 +203,7 @@ story += chapter('System Requirements',
            ['Windows', 'Windows 10 or 11, 64-bit'],
            ['Plugin formats', 'Audio Unit and VST3 (macOS), VST3 (Windows), plus a standalone app'],
            ['Host', 'Any AU or VST3 instrument host, e.g. Ableton Live 11 or later'],
-           ['CPU', 'About 9 % of one core for a six-note chord at 48 kHz'],
+           ['CPU', 'About 9 % of one core for a six-note chord at 48 kHz; a little more while a knob is moving'],
            ['MIDI', 'A MIDI keyboard or controller with a mod wheel is recommended for real-time control'],
            ['ROMs', 'The Matrix-1000 OS 1.11 and patch ROM images, which you must supply (see The ROMs)']],
           [32 * mm, CW - 32 * mm]))
@@ -249,7 +250,7 @@ story += chapter('ROM Disclaimer',
     box([P('The Matrix-1000 ROM images are copyrighted by their owners. UNIT 1000 does not include them, and '
            'Transistor Labs does not supply, sell, share or link to them, and will not answer requests for them.'),
          P('Only use ROM images you have the right to use, such as images read from a Matrix-1000 you own. Do not share '
-           'ROM files with others. UNIT 1000 without ROMs shows \u201cROMs missing\u201d and makes no sound.')],
+           'ROM files with others. UNIT 1000 without ROMs shows \u201cNO ROMS\u201d and makes no sound.')],
         colour=RED, bg=colors.HexColor('#fbeeee'), title='We do not support ROM sharing'))
 
 story += chapter('The Editor',
@@ -263,8 +264,12 @@ story += chapter('The Editor',
            ['Version', 'The version number is shown next to the name'],
            ['Knobs', 'Drag up or down; double-click for the default. Signed amounts show their sign and fill from the '
                      'centre'],
-           ['Selectors', 'Click to choose a setting from the list']],
+           ['Selectors', 'Click to choose a setting from the list'],
+           ['HIDE EDITOR', 'In the bar under the unit: shrinks the window to the unit\u2019s own panel. SHOW EDITOR '
+                           'brings the editor back. Your DAW project remembers the choice']],
           [28 * mm, CW - 28 * mm]),
+    img('hidden.png'),
+    P('The window with the editor hidden.', small),
     P('<b>Editing works like the real unit:</b> changes go to the edit buffer. Your DAW project saves the whole unit, '
       'edits and memory included. To keep a sound in patches 000-199, store it as the Matrix-1000 owner\u2019s manual '
       'describes.', small))
@@ -336,7 +341,8 @@ story += chapter('Presets',
                                                    '(000-199 its memory, 200-999 its ROM). MY PRESETS: the ones you saved or imported'],
            ['Search', 'Finds presets by name, category or patch number'],
            ['Star', 'Click the star in the list (or FAVOURITE) to mark a favourite'],
-           ['Click a preset', 'Loads it into the edit buffer; the knobs follow'],
+           ['Click a preset', 'Loads it; the knobs follow. For a unit patch, or one of My presets identical to one, the '
+                              'unit\u2019s display shows its number too'],
            ['Preset name / 8 CHARS', 'The long name for your library, and the 8-character name stored inside the patch '
                                      '(what a Matrix-6 would show)'],
            ['SAVE AS NEW', 'Saves the sound you hear to My presets, with the name, category and favourite set above'],
@@ -358,13 +364,41 @@ story += chapter('Presets',
            'them in with their names.', small)],
         title='Good to know'))
 
-story += chapter('Real-Time Control and Sweeps',
-    P('On the real Matrix-1000, editing messages from a computer are slow: the unit reacts to them in steps, never '
-      'smoothly. UNIT 1000 runs the real firmware, so the editor\u2019s knobs behave the same way. They are perfect '
-      'for <b>designing</b> a sound, but not for <b>playing</b> it, like a filter sweep.'),
-    P('For real-time control, use the Matrix-1000\u2019s own method: the <b>modulation matrix</b>. The firmware reads '
-      'performance controllers (the levers, pedals, pressure and velocity) continuously, so modulation that comes '
-      'from them is smooth.'),
+story += chapter('Real-Time Knobs',
+    P('On a real Matrix-1000, changing a parameter from a computer is slow. The unit\u2019s processor rebuilds part of '
+      'the program that plays the voices after every change, and the sound stands still until it finishes. That is why '
+      'smooth filter sweeps from an editor were never practical.'),
+    P('UNIT 1000 runs the same firmware, but its emulated processor works <b>16 times faster</b> for the short moment it '
+      'handles a knob move, then returns to its normal speed. Notes, envelopes and LFOs keep their original timing, and '
+      'the sound is unchanged.'),
+    table([['Knob move', 'Original speed', 'UNIT 1000'],
+           ['VCF Freq: voices held for', '28 ms', '3 ms'],
+           ['VCA 1: voices held for', '127 ms', '9 ms'],
+           ['One-second VCF Freq sweep: longest wait of the filter', '1.24 seconds', '0.026 seconds']],
+          [CW - 70 * mm, 35 * mm, 35 * mm]),
+    P('The knobs are ready to <b>play</b>: sweep VCF Freq by hand, map any knob to a MIDI controller, or automate it. '
+      'The unit refreshes its filter about 60 times a second, as the original does, so a very fast sweep can have '
+      'slight steps.'),
+    P('Figures measured with the emulated OS 1.11 firmware. \u201cOriginal speed\u201d is the same firmware without the '
+      'speed-up, with the editor of version 1.1.4.', small))
+
+story += chapter('Corrected Firmware Faults',
+    P('The original OS 1.11 has two faults that appear when a parameter is edited from outside. UNIT 1000 corrects '
+      'both:'),
+    table([['Parameter', 'In the original OS 1.11', 'In UNIT 1000'],
+           ['ENV 1 Sustain', 'The edit changed ENV 2 Amp instead', 'Changes ENV 1 Sustain'],
+           ['VCA 2 ENV 2', 'Setting it to 0 could crash the unit',
+            'Works at every value']],
+          [32 * mm, (CW - 32 * mm) * 0.58, (CW - 32 * mm) * 0.42]),
+    P('The corrections are made only in the computer\u2019s memory while the plugin runs. Your ROM files are never '
+      'changed.'),
+    box([P('In projects made with version 1.1.4 or earlier, automation of ENV 1 Sustain was really moving ENV 2 Amp. '
+           'It now moves the sustain, so those parts may sound different.', small)], title='Older projects'))
+
+story += chapter('Playing with Controllers',
+    P('The Matrix-1000\u2019s own way to play a sound is the <b>modulation matrix</b>: performance controllers (the '
+      'levers, pedals, pressure and velocity) move the sound without changing the patch. Use it when the movement '
+      'should be part of the patch, or follow each key you play; use the knobs for everything else.'),
     flow(),
     P('Example: a filter sweep from the mod wheel', h2),
     P('1. Set <b>VCF Freq</b> (DCO / VCF page) to where the sweep should start, for example 30.<br/>'
@@ -382,8 +416,8 @@ story += chapter('Real-Time Control and Sweeps',
 story += chapter('Automation',
     P('Every knob and selector is a plugin parameter with a clear name (for example \u201cVCF Freq\u201d or '
       '\u201cMod 3 Amount\u201d). In Ableton Live, click <b>Configure</b> in the device title bar, then move a control '
-      'to add it. You can then automate it, map it to MIDI or reach it from Push. Use parameter automation to change '
-      'the sound between sections; use the matrix and controllers (previous chapter) for smooth, played movement.'),
+      'to add it. You can then automate it, map it to MIDI or reach it from Push. Every knob '
+      'can be automated in real time, sweeps included.'),
     P('Patch changes from program change messages, the panel\u2019s keys and Bank Lock work as on the unit. The knobs '
       'follow a moment later.'))
 

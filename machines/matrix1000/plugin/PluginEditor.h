@@ -14,6 +14,7 @@ public:
 	~Matrix1000Editor() override;
 
 	void resized() override;
+	void setEditorShown(bool);
 
 private:
 	Matrix1000Processor &m_proc;
@@ -23,7 +24,6 @@ private:
 	juce::TextButton m_toggle;
 	matrix1000::EditorLook m_look;
 	bool editorShown() const;
-	void setEditorShown(bool);
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Matrix1000Editor)
 };
