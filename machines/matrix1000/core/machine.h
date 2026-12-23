@@ -64,6 +64,12 @@ public:
     // os: 32 KB (U804); patches: 64 KB (U803).
     Machine(const uint8_t* os, const uint8_t* patches);
 
+    // UNIT 1000: two faults of OS 1.11 put right in this machine's copy of the firmware (the ROM file is
+    // never touched). ENV 1 Sustain's remote edit writes ENV 2 Amplitude (the parameter table's entry at
+    // $DE48), and VCA 2's ENV 2 amount rebuilds only its own stretch of the voices' code though its
+    // length changes at 0, which crashes the processor (the jump table's entry at $8DC1; now the whole
+    // rebuild, as VCA 1's amounts). Only where the bytes are OS 1.11's.
+    void fixFirmware();
     void prepare(double hostRate);
     // The POWER switch: the CPU starts from reset; the battery RAM stays.
     void powerOn();

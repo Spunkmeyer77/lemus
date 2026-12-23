@@ -101,12 +101,16 @@ void Matrix1000Processor::sendPendingEdit(matrix1000::Machine &m)
 	// them); otherwise one at a time on an idle line.
 	if (m_burst.load() > 0) {
 		m_burst.fetch_sub(1);
-		for (int k = 0; k < 10 && m.board().midiInPending() < 64; ++k)
+		for (int k = 0; k < 10 && m.board().midiInPending() + m.board().midiInFirmware() < 64; ++k)
 			if (!sendOneEdit(m, false))
 				break; // all sent
 		return;
 	}
-	if (m.board().midiInPending() > 0 || m_editGap > 0)
+	// Only once the firmware has acted on everything it was sent: more would pile up in its buffer, and
+	// the voices stand still until it is through them. Under a constant stream of the host's MIDI, an
+	// edit goes in every 50 ms at least.
+	const auto &b = m.board();
+	if (!b.midiDigested() && (m_editGap > 0 || b.midiInPending() + b.midiInFirmware() > 64))
 		return;
 	sendOneEdit(m, true);
 }
@@ -117,7 +121,7 @@ bool Matrix1000Processor::sendOneEdit(matrix1000::Machine &m, bool request)
 	auto send = [&](std::initializer_list<uint8_t> bytes) {
 		for (const auto b : bytes)
 			m.board().midiIn(b);
-		m_editGap = int(m_rate * 0.004); // 4 ms for the firmware to act on it
+		m_editGap = int(m_rate * 0.05);
 	};
 	const int total = kNumParams + kMatrixSlots;
 	for (int k = 0; k < total; ++k) {
@@ -127,6 +131,7 @@ bool Matrix1000Processor::sendOneEdit(matrix1000::Machine &m, bool request)
 			if (v == kNoEdit)
 				continue;
 			send({0xf0, 0x10, 0x06, 0x06, uint8_t(kParams[i].number), to7(v), 0xf7});
+			m.board().hurryMidi();
 		} else {
 			const int slot = i - kNumParams;
 			if (!m_pendingSlot[size_t(slot)].exchange(false))
@@ -136,6 +141,7 @@ bool Matrix1000Processor::sendOneEdit(matrix1000::Machine &m, bool request)
 			const int amt = int(m_params.getRawParameterValue("mod" + n + "_amt")->load());
 			const int dst = int(m_params.getRawParameterValue("mod" + n + "_dst")->load());
 			send({0xf0, 0x10, 0x06, 0x0b, uint8_t(slot), uint8_t(src), to7(amt), uint8_t(dst), 0xf7});
+			m.board().hurryMidi();
 		}
 		m_nextEdit = (i + 1) % total;
 		return true;
@@ -550,6 +556,7 @@ juce::File Matrix1000Processor::warmCacheFile() const
 std::unique_ptr<matrix1000::Machine> Matrix1000Processor::newMachine(const std::vector<uint8_t> *ram, uint32_t held, bool live) const
 {
 	auto m = std::make_unique<matrix1000::Machine>(m_os.data(), m_patches.data());
+	m->fixFirmware();
 	m->prepare(m_rate);
 	if (ram != nullptr && ram->size() == size_t(kRamSize))
 		std::copy(ram->begin(), ram->end(), m->board().ram().begin());
@@ -582,6 +589,7 @@ void Matrix1000Processor::startWarmUp()
 			ram.assign(p, p + kRamSize);
 		} else {
 			matrix1000::Machine m(m_os.data(), m_patches.data());
+			m.fixFirmware();
 			const auto result = matrix1000::warmUp(m, [this] { return m_cancelWarm.load(); }, m_banks);
 			if (m_cancelWarm)
 				return;

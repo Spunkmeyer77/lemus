@@ -58,6 +58,7 @@ void M6809::reset()
     m_cc |= CC_I;
     m_cc |= CC_F;
     set_ea(VECTOR_RESET_FFFE);
+    m_inFast = false;
     reset_state();
 }
 
@@ -91,6 +92,13 @@ int M6809::run(int cycles)
         m_halted = false;
         if (m_hook && m_state == 0)
             m_hook(m_hookUser, m_pc.w, *this);
+        if (m_state == 0 && m_fastFrom != m_fastTo)
+        {
+            if (m_pc.w == m_fastFrom)
+                m_inFast = true;
+            else if (m_pc.w == m_fastTo)
+                m_inFast = false;
+        }
         execute_one();
     } while (m_icount > 0);
     const int used = cycles - m_icount;

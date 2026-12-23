@@ -60,6 +60,11 @@ public:
     uint16_t d() const { return m_q.r.d; }
     uint16_t x() const { return m_x.w; }
     uint16_t y() const { return m_y.w; }
+    // UNIT 1000: from the instruction at `from` to the one at `to`, `factor` CPU cycles pass in one bus
+    // cycle (1: the real machine, always). inFastRegion() follows the two addresses at any factor.
+    void setFastRegion(uint16_t from, uint16_t to) { m_fastFrom = from; m_fastTo = to; }
+    void setFastFactor(int factor) { m_fastFactor = factor; }
+    bool inFastRegion() const { return m_inFast; }
     using Hook = void (*)(void* user, uint16_t pc, const M6809& cpu);
     void setHook(Hook hook, void* user) { m_hook = hook; m_hookUser = user; }
     uint64_t totalCycles() const { return m_total; }
@@ -188,7 +193,19 @@ private:
     uint64_t m_total = 0;
     int m_runCycles = 0;
 
-    void eat(int cycles) { m_icount -= cycles; }
+    uint16_t m_fastFrom = 0, m_fastTo = 0; // equal: no region
+    int m_fastFactor = 1, m_fastRest = 0;
+    bool m_inFast = false;
+    void eat(int cycles)
+    {
+        if (m_inFast && m_fastFactor > 1)
+        {
+            m_fastRest += cycles;
+            cycles = m_fastRest / m_fastFactor;
+            m_fastRest %= m_fastFactor;
+        }
+        m_icount -= cycles;
+    }
     void eat_remaining();
 
     uint8_t read_memory(uint16_t address) { eat(1); return busRead(address); }

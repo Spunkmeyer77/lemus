@@ -182,7 +182,7 @@ private:
 	std::array<std::atomic<bool>, matrix1000::edit::kMatrixSlots> m_pendingSlot;
 	std::atomic<bool> m_pendingRead{false};
 	int m_nextEdit = 0;                         // audio thread: round-robin position
-	int m_editGap = 0;                          // audio thread: samples to wait before the next edit
+	int m_editGap = 0;                          // audio thread: samples an edit waits at most for the firmware
 	void sendPendingEdit(matrix1000::Machine &m);
 	bool sendOneEdit(matrix1000::Machine &m, bool request); // true: something went out
 	std::atomic<int> m_burst{0};

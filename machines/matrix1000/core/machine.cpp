@@ -55,6 +55,18 @@ Machine::Machine(const uint8_t* os, const uint8_t* patches)
     }
 }
 
+void Machine::fixFirmware()
+{
+    auto at = [this](int address) -> uint8_t& { return m_os[size_t(address - 0x8000)]; };
+    if (at(0xde48) == 0x38)
+        at(0xde48) = 0x2d;
+    if (at(0x8dc1) == 0x99 && at(0x8dc2) == 0x2c)
+    {
+        at(0x8dc1) = 0x8f;
+        at(0x8dc2) = 0x34;
+    }
+}
+
 void Machine::prepare(double hostRate)
 {
     if (m_prepared && hostRate == m_hostRate)

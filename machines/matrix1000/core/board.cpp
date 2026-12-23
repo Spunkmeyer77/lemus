@@ -31,6 +31,7 @@ constexpr int kQMode[8] = {1, 3, 4, 5, -1, -1, 2, 0};
 Board::Board(const uint8_t* os, const uint8_t* patches) : m_os(os), m_patches(patches), m_cpu(*this)
 {
     m_cpu.setRom(0x8000, m_os);
+    m_cpu.setFastRegion(0x8617, 0x861a); // JSR $C42B, the MIDI handler, and the instruction after it
 }
 
 void Board::powerOn()
@@ -43,6 +44,8 @@ void Board::powerOn()
     m_rdrf = m_overrun = m_txBusy = false;
     m_tdre = true;
     m_rxQueue.clear();
+    m_hurry = false;
+    m_cpu.setFastFactor(1);
     m_led.fill(0xff);
     m_cpu.setInput(M6809::FIRQ, false);
     m_cpu.setInput(M6809::IRQ, false);
@@ -56,6 +59,18 @@ void Board::run(uint64_t end)
         m_cpu.run(int(end - m_cpu.totalCycles()));
         catchUp(m_cpu.totalCycles());
     }
+    if (m_hurry && midiDigested())
+    {
+        m_hurry = false;
+        m_cpu.setFastFactor(1);
+    }
+}
+
+size_t Board::midiInFirmware() const
+{
+    constexpr int kRing = 0x200; // $7593-$7792
+    const int rd = (m_ram[0x1993] << 8) | m_ram[0x1994], wr = (m_ram[0x1995] << 8) | m_ram[0x1996];
+    return size_t(((wr - rd) % kRing + kRing) % kRing);
 }
 
 void Board::setTunePulse(uint64_t cycle, bool level)

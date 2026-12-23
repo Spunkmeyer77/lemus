@@ -98,6 +98,15 @@ public:
     // MIDI IN: bytes in arrival order, delivered at 31.25 kbaud.
     void midiIn(uint8_t byte) { m_rxQueue.push_back(byte); }
     size_t midiInPending() const { return m_rxQueue.size(); }
+    // UNIT 1000, for OS 1.11: the bytes in the firmware's own MIDI buffer (its read and write pointers at
+    // $7993 and $7995), and whether everything sent has been read and acted on.
+    size_t midiInFirmware() const;
+    bool midiDigested() const { return m_rxQueue.empty() && !m_rdrf && midiInFirmware() == 0 && !m_cpu.inFastRegion(); }
+    // UNIT 1000: until everything sent so far is digested, the firmware's MIDI handler (called from the
+    // timer interrupt at $8617) runs kEditSpeed times faster. A knob edit makes it rebuild the voices'
+    // code, 28 ms for the cutoff and 127 ms for VCA 1, with every voice standing still meanwhile.
+    void hurryMidi() { m_hurry = true; m_cpu.setFastFactor(kEditSpeed); }
+    static constexpr int kEditSpeed = 16;
     std::vector<uint8_t>& midiOut() { return m_txOut; }
 
     // TUNE PULSE (U4, LM311): the analog side's comparator, given before the cycle it changes at.
@@ -142,6 +151,7 @@ private:
     const uint8_t* m_patches;
     M6809 m_cpu;
     std::array<uint8_t, kRamSize> m_ram {};
+    bool m_hurry = false;
     uint8_t m_misc = 0; // U818: VA13-VA15 in D0-D2
 
     // U808: counter 0 counts TUNE PULSE's falling edges, counter 1 counts E while TUNE PULSE is high,

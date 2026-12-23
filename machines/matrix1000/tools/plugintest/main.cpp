@@ -205,11 +205,86 @@ int makeState(const char *ramPath, const char *outPath)
 	return juce::File(outPath).replaceWithData(out.getData(), out.getSize()) ? 0 : 1;
 }
 
+// UNIT 1000: --edits <rom dir>: the plugin's own knobs, moved while a chord sounds and the host sends
+// aftertouch: every value must arrive in the unit's edit buffer, and the unit must go on running.
+int editsTest(const juce::File &dir)
+{
+	using namespace matrix1000::edit;
+	juce::MemoryBlock os, pr, bk;
+	if (!dir.getChildFile("m1000_1.11.u804").loadFileAsData(os) || !dir.getChildFile("m1000_c2db.u803").loadFileAsData(pr))
+		return 1;
+	const bool banks = dir.getChildFile("m1000_banks01.syx").loadFileAsData(bk);
+	Matrix1000Processor p(&os, &pr, {}, banks ? &bk : nullptr);
+	p.waitForWarmUp();
+	p.prepareToPlay(48000, 128);
+	juce::AudioBuffer<float> buf(2, 128);
+	double worst = 0;
+	int block = 0;
+	auto play = [&](double seconds, bool stream) {
+		for (int i = 0; i < int(seconds * 48000 / 128); ++i, ++block) {
+			juce::MidiBuffer midi;
+			if (stream)
+				midi.addEvent(juce::MidiMessage::channelPressureChange(1, block % 128), 0);
+			const auto t = juce::Time::getMillisecondCounterHiRes();
+			p.processBlock(buf, midi);
+			worst = std::max(worst, juce::Time::getMillisecondCounterHiRes() - t);
+		}
+	};
+	auto set = [&](int i, int v) {
+		auto *q = p.params().getParameter(kParams[i].id);
+		q->setValueNotifyingHost(q->convertTo0to1(float(v)));
+	};
+	play(1, false);
+	juce::MidiBuffer on;
+	for (int n : {48, 55, 60, 64})
+		on.addEvent(juce::MidiMessage::noteOn(1, n, juce::uint8(100)), 0);
+	p.processBlock(buf, on);
+	juce::Random rng(1);
+	int wrong = 0;
+	for (const bool stream : {false, true})
+		for (int round = 0; round < 6; ++round) {
+			std::array<int, size_t(kNumParams)> want {};
+			for (int i = 0; i < kNumParams; ++i)
+				set(i, want[size_t(i)] = round == 0 ? kParams[i].min : round == 1 ? kParams[i].max : rng.nextInt({kParams[i].min, kParams[i].max + 1}));
+			const int from = block;
+			play(3, stream);
+			const auto ram = p.ram();
+			for (int i = 0; i < kNumParams; ++i) {
+				const int got = ram[size_t(0x1237 + kParams[i].byte)];
+				if (got != (want[size_t(i)] & 0xff)) {
+					++wrong;
+					std::printf("  %s: want %d, the unit has %d\n", kParams[i].id, want[size_t(i)], int(int8_t(got)));
+				}
+			}
+			std::printf("round %d%s: %d blocks, level %.4f\n", round, stream ? " with aftertouch" : "", block - from, double(buf.getMagnitude(0, 128)));
+		}
+	// Still running: another patch, a new note.
+	juce::MidiBuffer next;
+	next.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+	next.addEvent(juce::MidiMessage::programChange(1, 1), 1);
+	p.processBlock(buf, next);
+	play(0.5, false);
+	juce::MidiBuffer note;
+	note.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8(100)), 0);
+	p.processBlock(buf, note);
+	float peak = 0;
+	for (int i = 0; i < 40; ++i) {
+		play(0.01, false);
+		peak = std::max(peak, buf.getMagnitude(0, 128));
+	}
+	std::printf("a note after it all: peak %.3f\n", double(peak));
+	wrong += peak < 0.01f;
+	std::printf("%d wrong; worst block %.2f ms of %.2f\n", wrong, worst, 128 / 48.0);
+	return wrong ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
 	juce::ScopedJuceInitialiser_GUI gui;
 	if (argc == 4 && std::strcmp(argv[1], "--state") == 0)
 		return makeState(argv[2], argv[3]);
+	if (argc >= 3 && std::strcmp(argv[1], "--edits") == 0)
+		return editsTest(juce::File(argv[2]));
 	// UNIT 1000: --editor <dir> [page]: PNGs of the editor's pages, no ROMs needed (the face shows
 	// "ROMs missing"); for checking the editing panel's layout.
 	if (argc >= 3 && std::strcmp(argv[1], "--editor") == 0) {
