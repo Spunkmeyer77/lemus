@@ -13,7 +13,7 @@ YEL = colors.HexColor('#3b6ccc'); DARK = colors.HexColor('#1c1c1f'); INK = color
 GREY = colors.HexColor('#5b616c'); RED = colors.HexColor('#b3261e')
 
 for i in range(1, 6):
-    Image.open(f'editor-page{i}.png').crop((0, 150, 1255, 562)).save(f'panel{i}.png')
+    Image.open(f'editor-page{i}.png').crop((0, 308, 2510, 1130)).save(f'panel{i}.png')
 Image.open('editor-page1.png').save('full.png')
 
 W, H = A4
