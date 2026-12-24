@@ -16,9 +16,14 @@ W, H = A4
 CW = W - 36 * mm
 
 for i in range(1, 9):
-    Image.open(f'{SHOTS}/editor-page{i}.png').crop((0, 154, 1255, 565)).save(f'panel{i}.png')
-Image.open(f'{SHOTS}/editor-page1.png').crop((0, 0, 1255, 153)).save('face.png')
+    Image.open(f'{SHOTS}/editor-page{i}.png').crop((0, 308, 2510, 1130)).save(f'panel{i}.png')
+Image.open(f'{SHOTS}/editor-page1.png').crop((0, 0, 2510, 306)).save('face.png')
 Image.open(f'{SHOTS}/editor-page1.png').save('full.png')
+# The sections, one by one (the shots are at 2x).
+for name, page, area in (('dco1', 1, (40, 474, 844, 1054)), ('dco2', 1, (852, 474, 1656, 1054)), ('vcf', 1, (1664, 474, 2468, 1054)),
+                         ('env1', 2, (156, 404, 2352, 638)), ('lfo1', 3, (136, 474, 748, 1054)), ('lfo2', 3, (756, 474, 1368, 1054)),
+                         ('misc', 3, (1376, 474, 2372, 1054))):
+    Image.open(f'{SHOTS}/editor-page{page}.png').crop(area).save(f'sec_{name}.png')
 
 body = ParagraphStyle('b', fontName='Helvetica', fontSize=10, leading=14.5, spaceAfter=6, textColor=INK)
 h1 = ParagraphStyle('h1', fontName='Helvetica-Bold', fontSize=18, leading=22, spaceAfter=8, textColor=INK)
@@ -76,6 +81,26 @@ def chapter(title, *items, new_page=False):
 
 
 # ---------------------------------------------------------------- graphics
+
+def envelope():
+    """The envelope's stages."""
+    d = Drawing(CW, 40 * mm)
+    base, top, sus = 9 * mm, 34 * mm, 22 * mm
+    xs = [4 * mm, 26 * mm, 58 * mm, 88 * mm, 130 * mm, 165 * mm]
+    ys = [base, base, top, sus, sus, base]
+    for a, b, n in zip(range(5), range(1, 6), ('DELAY', 'ATTACK', 'DECAY', 'SUSTAIN', 'RELEASE')):
+        d.add(Line(xs[a], ys[a], xs[b], ys[b], strokeColor=BLUE, strokeWidth=2.4))
+        d.add(Line(xs[b], base - 3, xs[b], top + 6, strokeColor=colors.HexColor('#c9ced6'), strokeWidth=0.6, strokeDashArray=[2, 2]))
+        d.add(String((xs[a] + xs[b]) / 2, 3.5 * mm, n, fontName='Helvetica-Bold', fontSize=8, fillColor=INK, textAnchor='middle'))
+    for x, t in ((xs[0], 'key down'), (xs[4], 'key up')):
+        d.add(String(x + 3, top + 3, t, fontName='Helvetica-Oblique', fontSize=7.5, fillColor=GREY))
+    return d
+
+
+def ref(rows, w=(32, 24)):
+    a, b = w[0] * mm, w[1] * mm
+    return table([['Control', 'Range', 'What it is for']] + [[f'<b>{x}</b>', y, z] for x, y, z in rows], [a, b, CW - a - b])
+
 
 def timeline():
     events = [('1969', 'Oberheim\nElectronics'), ('1974', 'SEM'), ('1975', 'Two / Four\nVoice'), ('1977', 'OB-1'),
@@ -181,6 +206,13 @@ story += chapter('New in Version 1.1.5: No More Lag',
       '\u2022 <b>The sound is the same</b>: the original firmware and the same voices.<br/>'
       '\u2022 <b>ENV 1 Sustain and VCA 2 ENV 2</b>, two faulty parameters of the original firmware, now work.'),
     P('How it works: see Real-Time Knobs and Corrected Firmware Faults.', small))
+
+story += chapter('New in Version 1.1.6',
+    P('\u2022 <b>Corrected names.</b> In the Keys/Porta selectors of DCO 2 and the VCF, \u201cKeys\u201d and '
+      '\u201cPorta\u201d were exchanged. In the envelopes\u2019 LFO Trig, the three names were wrong. Each name now says '
+      'what the setting does. Your sounds and projects do not change.<br/>'
+      '\u2022 <b>RANDOM: Keep it playable</b> now gives an audible sound nearly every time.<br/>'
+      '\u2022 <b>This manual</b> now describes every control of the editor.'))
 
 story += chapter('A Short History of Oberheim',
     P('Tom Oberheim founded Oberheim Electronics in Los Angeles in 1969. His first product was a ring modulator, which '
@@ -289,43 +321,247 @@ story += chapter('The Editor',
       'edits and memory included. To keep a sound in patches 000-199, store it as the Matrix-1000 owner\u2019s manual '
       'describes.', small))
 
-story += chapter('DCO / VCF',
-    img('panel1.png'),
-    table([['Section', 'Parameters'],
-           ['DCO 1', 'Freq, Shape, PW, Wave (Off, Pulse, Wave, Both), LFO 1 Mod, PW LFO 2, Sync, Levers, Keys/Porta, Click'],
-           ['DCO 2', 'Freq, Detune, Shape, PW, Wave (adds Noise), LFO 1 Mod, PW LFO 2, Mix (DCO 1 / DCO 2 balance), '
-                     'Levers, Keys/Porta, Click'],
-           ['VCF / VCA', 'Freq (0-127), Resonance, ENV 1 Mod, Pressure, FM Amount, FM ENV 3, FM Pressure, Keys/Porta, '
-                         'VCA 1, VCA 1 Velocity, VCA 2 ENV 2, Levers']],
-          [26 * mm, CW - 26 * mm]))
+AMT = '-63 to +63'
+story += chapter('The Unit\u2019s Own Panel',
+    img('face.png'),
+    table([['Control', 'What it is for'],
+           ['<b>Volume</b>', 'The output level. Drag up or down, hold Shift for fine steps, or use the mouse wheel. '
+                             'Double-click for the start position'],
+           ['<b>Display</b>', 'The number of the current patch, or the value of the function chosen with Select'],
+           ['<b>0-9</b>', 'Type a patch number: three digits, 000 to 999. With Bank Lock on, two digits are enough'],
+           ['<b>+ / -</b>', 'Next or previous patch, or change the value of the chosen function'],
+           ['<b>Select</b>', 'Steps through the unit\u2019s functions. The red light shows which one: Patch, Channel (the MIDI '
+                             'channel), Fine Tune, Units (for chaining several units), Data Dump (sends patches as SysEx) '
+                             'and Ext Funct (extended functions)'],
+           ['<b>Bank Lock</b>', 'Locks the first digit, so the number keys stay in the same bank of 100 patches'],
+           ['<b>Enter</b>', 'Confirms a function that needs it'],
+           ['<b>Power</b>', 'Switches the unit off and on, as the real one. Leave it on'],
+           ['<b>HIDE EDITOR</b>', 'Shows only this panel. SHOW EDITOR brings the editor back'],
+           ['<b>?</b>', 'Shows the computer keys that work the panel']],
+          [32 * mm, CW - 32 * mm]))
 
-story += chapter('Envelopes',
-    img('panel2.png'),
-    P('Three envelopes, each with Delay, Attack, Decay, Sustain, Release, Amp and Velocity amount, plus Trigger '
-      '(single or multi, with reset, or from an external gate), Mode (Normal, DADR, Free Run, Both) and LFO Trig '
-      '(Gated, LFO 1, Gated LFO 1). By convention ENV 1 shapes the filter and ENV 2 the volume (VCA 2).'))
+story += chapter('How the Sound Is Made',
+    P('Each of the six voices has two oscillators (<b>DCO 1</b> and <b>DCO 2</b>), mixed into a low-pass filter '
+      '(<b>VCF</b>) and then two volume stages (<b>VCA 1</b> and <b>VCA 2</b>). Three envelopes, two LFOs, two ramps '
+      'and your playing move those parts over time.'),
+    table([['To change...', 'Go to'],
+           ['The raw tone, the octave, the detune', 'DCO 1 and DCO 2 (DCO / VCF page)'],
+           ['Bright or dark, resonance', 'VCF Freq and Resonance (DCO / VCF page)'],
+           ['How the filter opens and closes on each note', 'ENV 1 (ENVELOPES page) and VCF ENV 1 Mod'],
+           ['How the volume starts and ends', 'ENV 2 (ENVELOPES page)'],
+           ['Vibrato, wobble, pulse width movement', 'LFO 1 and LFO 2 (LFO / MISC page)'],
+           ['Glide, unison', 'Porta controls and Key Mode (LFO / MISC page)'],
+           ['Anything moved by anything', 'The MATRIX page']],
+          [75 * mm, CW - 75 * mm]),
+    P('In the next chapters, amounts from -63 to +63 are <b>modulation amounts</b>: 0 does nothing, positive values push '
+      'the parameter up, negative values push it down. All other knobs start at 0.'))
 
-story += chapter('LFO / Misc',
-    img('panel3.png'),
-    table([['Section', 'Parameters'],
-           ['LFO 1 / 2', 'Speed, Amp, Wave (Triangle, Saw Up, Saw Down, Square, Random, Noise, Sampled), Pressure '
-                         '(LFO 1) or Keyboard (LFO 2) speed mod, Ramp amount, Trigger, Retrigger, Lag, Sample source'],
-           ['Ramps', 'Ramp 1 and 2: Rate and Trigger'],
-           ['Portamento', 'Rate, Velocity, Mode (Linear, Constant, Exponential), Legato'],
-           ['Keys', 'Key Mode (Reassign, Rotate, Unison, Reassign Rob)'],
-           ['Tracking', 'Track Source and the five Track Points of the tracking generator']],
-          [26 * mm, CW - 26 * mm]))
+story += chapter('DCO / VCF Page: DCO 1',
+    img('sec_dco1.png', 92 * mm),
+    ref([['Freq', '0-63', 'Pitch, in semitones above the lowest. 12 steps are one octave.'],
+         ['Shape', '0-63', 'Tone of the Wave: 0 is a bright sawtooth, turning gradually into a soft triangle at 63.'],
+         ['PW', '0-63', 'Pulse width: 31 is a square wave, hollow and full. Towards either end the pulse gets thinner and '
+                        'more nasal; at the very end it can go silent.'],
+         ['Wave', 'list', '<b>Off</b>; <b>Pulse</b> (uses PW); <b>Wave</b> (uses Shape); <b>Both</b>.'],
+         ['LFO 1 Mod', AMT, 'How much LFO 1 moves the pitch: vibrato when small, siren when large.'],
+         ['PW LFO 2', AMT, 'How much LFO 2 moves the pulse width: the classic slow, chorus-like movement. Needs Pulse or Both.'],
+         ['Sync', 'list', 'Forces DCO 1 to restart with DCO 2, for hard, metallic tones. <b>Off</b>, <b>Soft</b>, '
+                          '<b>Medium</b>, <b>Hard</b>. Move DCO 1 Freq to hear it.'],
+         ['Levers', 'list', 'What the wheels do to this pitch: <b>Bend</b> (pitch wheel), <b>Vibrato</b> (mod wheel), '
+                            '<b>Both</b> or <b>Off</b>.'],
+         ['Keys/Porta', 'list', '<b>Keys</b>: jumps from note to note. <b>Porta</b>: glides, with the Porta controls.'],
+         ['Click', 'Off / On', 'Adds a short click at the start of each note, for a percussive attack.']]))
 
-story += chapter('The Modulation Matrix',
+story += chapter('DCO / VCF Page: DCO 2',
+    img('sec_dco2.png', 92 * mm),
+    ref([['Freq', '0-63', 'Pitch in semitones. Set it 12 above or below DCO 1 for an octave, 7 for a fifth.'],
+         ['Detune', AMT, 'Fine tuning against DCO 1. A few steps make the sound wide and warm; more makes it beat. The '
+                         'main control for a fat sound.'],
+         ['Shape', '0-63', 'As in DCO 1: 0 sawtooth, 63 triangle.'],
+         ['PW', '0-63', 'As in DCO 1: 31 is a square wave.'],
+         ['Wave', 'list', 'As in DCO 1, plus <b>Noise</b>, for wind, breath and percussion.'],
+         ['LFO 1 Mod', AMT, 'How much LFO 1 moves the pitch of DCO 2.'],
+         ['PW LFO 2', AMT, 'How much LFO 2 moves the pulse width of DCO 2.'],
+         ['Mix', '0-63', 'Balance of the two oscillators: 0 is only DCO 2, 31 is equal, 63 is only DCO 1.'],
+         ['Levers', 'list', 'What the wheels do to this pitch: Off, Bend, Vibrato, Both. Set it as in DCO 1, or only one '
+                            'of them will bend.'],
+         ['Keys/Porta', 'list', '<b>Keys</b>: follows the keyboard. <b>Porta</b>: follows it, gliding. <b>Off</b>: stays on '
+                                'one pitch whatever key you play, for drones and effects.'],
+         ['Click', 'Off / On', 'Adds a short click at the start of each note.']]))
+
+story += chapter('DCO / VCF Page: VCF / VCA',
+    img('sec_vcf.png', 92 * mm),
+    ref([['Freq', '0-127', 'The filter\u2019s cutoff. Low is dark and muffled, high is bright and open. The knob to play with.'],
+         ['Resonance', '0-63', 'Emphasises the sound around the cutoff: vocal and squelchy, whistling by itself near the top.'],
+         ['ENV 1 Mod', AMT, 'How much ENV 1 opens (+) or closes (-) the filter on each note.'],
+         ['Pressure', AMT, 'How much aftertouch opens or closes the filter.'],
+         ['FM Amount', '0-63', 'DCO 1 shakes the filter at audio speed: rough, bell-like and metallic tones.'],
+         ['FM ENV 3', AMT, 'How much ENV 3 changes the FM amount during the note.'],
+         ['FM Pressure', AMT, 'How much aftertouch changes the FM amount.'],
+         ['Keys/Porta', 'list', '<b>Keys</b>: the filter follows the keyboard, so high notes stay bright. <b>Porta</b>: the '
+                                'same, gliding. <b>Off</b>: the same cutoff on every key.'],
+         ['VCA 1', '0-63', 'The basic volume of the patch.'],
+         ['VCA 1 Velocity', AMT, 'How much playing harder changes the volume. 0: every note is equally loud.'],
+         ['VCA 2 ENV 2', AMT, 'How much ENV 2 opens the volume. Normally +63. At 0 or below the patch is silent, unless '
+                              'the matrix opens VCA 2.'],
+         ['Levers', 'list', 'What the wheels do to the cutoff: Off, Bend, Vibrato (a filter wobble), Both.']]))
+
+story += chapter('ENVELOPES Page: ENV 1, ENV 2, ENV 3',
+    img('sec_env1.png'),
+    P('The three envelopes have the same controls. <b>ENV 1</b> is wired to the filter (VCF ENV 1 Mod), <b>ENV 2</b> to '
+      'the volume (VCA 2 ENV 2) and <b>ENV 3</b> to the filter FM (FM ENV 3). All three can also drive anything '
+      'through the matrix.'),
+    envelope(),
+    ref([['Delay', '0-63', 'Time to wait after the key before the envelope starts.'],
+         ['Attack', '0-63', 'Time to rise to the top. 0 is immediate; high values fade in slowly.'],
+         ['Decay', '0-63', 'Time to fall from the top to the Sustain level.'],
+         ['Sustain', '0-63', 'The level held while the key is down.'],
+         ['Release', '0-63', 'Time to fade out after you let the key go.'],
+         ['Amp', '0-63', 'The overall height of the envelope.'],
+         ['Velocity', AMT, 'How much playing harder raises (+) or lowers (-) that height.'],
+         ['Trigger', 'list', 'When it starts. See the next chapter.'],
+         ['Mode', 'list', 'How it runs. See the next chapter.'],
+         ['LFO Trig', 'list', 'Lets LFO 1 start it. See the next chapter.']]))
+
+story += chapter('ENVELOPES Page: Trigger, Mode and LFO Trig',
+    table([['Trigger', 'What it does'],
+           ['<b>Single</b>', 'Starts with a new note. In Unison, a key played while another is held does not start it again: '
+                             'smooth legato lines.'],
+           ['<b>Multi</b>', 'Every key starts it again, also in Unison with other keys held.'],
+           ['<b>Single Reset, Multi Reset</b>', 'The same, but it always restarts from zero. Without Reset it continues '
+                                                'from its present level.'],
+           ['<b>Ext Single, Ext Multi</b> and their Resets', 'Wait for the original unit\u2019s external trigger. UNIT 1000 '
+                                                             'has no such input, so the envelope never starts: on ENV 2, '
+                                                             'the patch is silent.']],
+          [48 * mm, CW - 48 * mm]),
+    table([['Mode', 'What it does'],
+           ['<b>Normal</b>', 'Holds the Sustain level until you let the key go.'],
+           ['<b>DADR</b>', 'After the Decay it pauses briefly at the Sustain level, then goes to Release by itself, even '
+                           'with the key held: plucked and struck sounds.'],
+           ['<b>Free Run</b>', 'Runs through Attack and Decay to the end even if you only tap the key.'],
+           ['<b>Both</b>', 'DADR and Free Run together: every note has the same shape, however long you hold it.']],
+          [48 * mm, CW - 48 * mm]),
+    table([['LFO Trig', 'What it does'],
+           ['<b>Off</b>', 'Only the keys start the envelope. The normal setting.'],
+           ['<b>Gated LFO 1</b>', 'While a key is held, LFO 1 starts the envelope once per cycle, for rhythmic, repeating '
+                                  'sounds. The first note waits for the LFO.'],
+           ['<b>LFO 1</b>', 'LFO 1 starts it all the time, with or without a key, and the keys start it too. On ENV 2 the '
+                            'sound can repeat by itself.']],
+          [48 * mm, CW - 48 * mm]))
+
+LFO = [['Speed', '0-63', 'How fast it moves.'],
+       ['Amp', '0-63', 'How strong it is. At 0 nothing connected to this LFO moves, unless its Ramp knob or the matrix '
+                       'raises it.'],
+       ['Wave', 'list', '<b>Triangle</b>: smooth, for vibrato. <b>Saw Up</b>, <b>Saw Down</b>: rising or falling. '
+                        '<b>Square</b>: two levels, for trills. <b>Random</b>: a new level each cycle. <b>Noise</b>: '
+                        'fast and irregular. <b>Sampled</b>: reads Sample Src once per cycle and holds it.']]
+story += chapter('LFO / MISC Page: LFO 1 and LFO 2',
+    P('LFOs are slow waves that move other controls. <b>LFO 1</b> is wired to the pitch of the oscillators (LFO 1 Mod) '
+      'and <b>LFO 2</b> to their pulse width (PW LFO 2). Both can drive anything through the matrix.'),
+    img('sec_lfo1.png', 74 * mm),
+    ref(LFO + [
+         ['Pressure (LFO 1)', AMT, 'How much aftertouch changes the speed of LFO 1.'],
+         ['Keyboard (LFO 2)', AMT, 'How much the key you play changes the speed of LFO 2: faster on high notes, for example.'],
+         ['Ramp 1 (LFO 1)<br/>Ramp 2 (LFO 2)', AMT, 'How much the ramp changes the strength of the LFO. Set Amp to 0 and '
+                                                    'this to +63 for a vibrato that fades in after the note starts.'],
+         ['Trigger', 'list', '<b>Off</b>: runs freely. <b>Single</b>: restarts with a new note, but not with legato notes in '
+                             'Unison. <b>Multi</b>: restarts with every key. <b>External</b>: in UNIT 1000, the same as Off.'],
+         ['Retrigger', '0-63', 'The point of the wave where it starts when Trigger restarts it.'],
+         ['Lag', 'Off / On', 'An option of the original, meant to smooth the LFO\u2019s steps. In our tests it made no '
+                             'difference with OS 1.11.'],
+         ['Sample Src', 'list', 'What the Sampled wave reads. The same list as the matrix sources.']]))
+
+story += chapter('LFO / MISC Page: Ramps, Portamento and Keys',
+    img('sec_misc.png', 112 * mm),
+    ref([['Ramp 1 / 2 Rate', '0-63', 'A ramp rises once from nothing to full after a note starts. The rate is how long it '
+                                     'takes: 0 is immediate, high values are slow.'],
+         ['Ramp 1 / 2 Trigger', 'list', '<b>Single</b>: starts with a new note, but not with legato notes in Unison. '
+                                        '<b>Multi</b>: with every key. <b>Ext Single, Ext Gated</b>: wait for an external '
+                                        'trigger, which UNIT 1000 does not have.'],
+         ['Key Mode', 'list', 'How the six voices are shared out. See the next chapter.'],
+         ['Porta Rate', '0-63', 'Glide time between notes: 0 is none, high values are slow. You hear it on the parts whose '
+                                'Keys/Porta is set to Porta.'],
+         ['Porta Velocity', AMT, 'How playing harder changes the glide: positive makes it slower, negative faster.'],
+         ['Porta Mode', 'list', '<b>Const Speed</b>: large jumps take longer. <b>Const Time</b>: every jump takes the same '
+                                'time. <b>Exponential</b>: starts fast and slows down as it arrives.'],
+         ['Legato', 'Off / On', 'On: glides only when you play a key before letting the last one go. Off: always glides.']]))
+
+story += chapter('LFO / MISC Page: Key Mode and Unison',
+    table([['Key Mode', 'What it does'],
+           ['<b>Reassign</b>', 'The normal mode. A key you play again returns to the voice it had.'],
+           ['<b>Rotate</b>', 'Every new note takes the next voice in turn, so long releases overlap naturally.'],
+           ['<b>Unison</b>', 'All six voices play one key: a single, very fat and much louder note. With several keys held '
+                             'you hear the lowest. Turn the volume down first.'],
+           ['<b>Reassign Rob</b>', 'A variant of Reassign in the original. In our tests with OS 1.11 it behaved the same.']],
+          [36 * mm, CW - 36 * mm]),
+    box([P('For a big unison lead: Key Mode = <b>Unison</b>, DCO 2 <b>Detune</b> around +5, Keys/Porta = <b>Porta</b> on '
+           'both DCOs, <b>Porta Rate</b> around 20 and <b>Legato</b> On.', small),
+         P('Key Mode is stored in each patch: loading another patch brings back that patch\u2019s own mode.', small)],
+        title='Recipe'))
+
+story += chapter('LFO / MISC Page: The Tracking Generator',
+    P('The tracking generator bends the response of any source. It reads the source, reshapes it with five points and '
+      'offers the result in the matrix as the source <b>Tracking</b>.'),
+    ref([['Track Source', 'list', 'What it reads: for example Keyboard, Velocity or Pressure.'],
+         ['Track Point 1', '0-63', 'The output when the source is at its lowest.'],
+         ['Track Point 2', '0-63', 'The output a quarter of the way up.'],
+         ['Track Point 3', '0-63', 'The output in the middle.'],
+         ['Track Point 4', '0-63', 'The output three quarters of the way up.'],
+         ['Track Point 5', '0-63', 'The output when the source is at its highest.']]),
+    P('0, 15, 31, 47, 63 changes nothing: what goes in comes out. 0, 0, 0, 31, 63 reacts only to the top half, for '
+      'example only to hard notes. 63, 47, 31, 15, 0 turns it upside down.'))
+
+story += chapter('MATRIX Page: The Controls',
     img('panel4.png'),
-    P('The heart of the Matrix-1000: ten modulation buses. Each connects a <b>Source</b> to a <b>Destination</b> with '
-      'an <b>Amount</b> from -63 to +63. Set the source or destination to Off to free a bus.'),
-    table([['', 'Choices'],
-           ['Sources', 'ENV 1-3, LFO 1-2, Vibrato, Ramp 1-2, Keyboard, Portamento, Tracking, Keyboard Gate, Velocity, '
-                       'Release Velocity, Pressure (Aftertouch), Pedal 1-2, Lever 1 (Bend), Lever 2 (Mod Wheel), Lever 3'],
-           ['Destinations', 'DCO 1/2 Freq, PW and Shape, Mix, VCF FM, VCF Freq, VCF Resonance, VCA 1-2, Delay, Attack, '
-                            'Decay, Release and Amp of each envelope, LFO 1/2 Speed and Amp, Portamento Time']],
-          [26 * mm, CW - 26 * mm]))
+    P('The heart of the Matrix-1000: ten connections, MOD 1 to MOD 10. Each one lets a <b>source</b> move a '
+      '<b>destination</b>. Several can move the same destination: their effects add up.'),
+    ref([['Source', 'list', 'What makes the movement. Off frees the connection.'],
+         ['Amount', AMT, 'How much, and in which direction. 0 does nothing.'],
+         ['Destination', 'list', 'What is moved. Off frees the connection.']]),
+    P('Examples', h2),
+    table([['Source', 'Amount', 'Destination', 'Result'],
+           ['Lever 2 (Mod Wheel)', '+45', 'VCF Freq', 'The mod wheel opens the filter'],
+           ['Velocity', '+30', 'VCF Freq', 'Harder notes are brighter'],
+           ['LFO 2', '+20', 'VCF Freq', 'Slow filter wobble'],
+           ['Pressure', '+40', 'LFO 1 Amp', 'Aftertouch adds vibrato'],
+           ['Keyboard', '-30', 'ENV 2 Decay', 'High notes die away sooner, as on a piano']],
+          [42 * mm, 20 * mm, 36 * mm, CW - 98 * mm]))
+
+story += chapter('MATRIX Page: The Sources',
+    table([['Source', 'What it is'],
+           ['<b>ENV 1, ENV 2, ENV 3</b>', 'The three envelopes'],
+           ['<b>LFO 1, LFO 2</b>', 'The two LFOs'],
+           ['<b>Vibrato</b>', 'The unit\u2019s own vibrato, which the mod wheel brings in'],
+           ['<b>Ramp 1, Ramp 2</b>', 'The two ramps: a single rise after the note starts'],
+           ['<b>Keyboard</b>', 'The key you play: higher keys give more'],
+           ['<b>Portamento</b>', 'The key you play, gliding with the Porta controls'],
+           ['<b>Tracking</b>', 'The output of the tracking generator'],
+           ['<b>Kbd Gate</b>', 'On while a key is held, off when you let go'],
+           ['<b>Velocity</b>', 'How hard you play'],
+           ['<b>Rel Velocity</b>', 'How fast you let the key go, on keyboards that send it'],
+           ['<b>Pressure (Aftertouch)</b>', 'How hard you press a key you are holding'],
+           ['<b>Pedal 1</b>', 'Foot pedal (MIDI CC 4)'],
+           ['<b>Pedal 2</b>', 'Sustain pedal (MIDI CC 64)'],
+           ['<b>Lever 1 (Bend)</b>', 'Pitch bend wheel'],
+           ['<b>Lever 2 (Mod Wheel)</b>', 'Mod wheel (MIDI CC 1)'],
+           ['<b>Lever 3</b>', 'Breath controller (MIDI CC 2)']],
+          [50 * mm, CW - 50 * mm]))
+
+story += chapter('MATRIX Page: The Destinations',
+    table([['Destination', 'What it moves'],
+           ['<b>DCO 1 Freq, DCO 2 Freq</b>', 'The pitch of each oscillator'],
+           ['<b>DCO 1 PW, DCO 2 PW</b>', 'The pulse width'],
+           ['<b>DCO 1 Shape, DCO 2 Shape</b>', 'The wave, between sawtooth and triangle'],
+           ['<b>Mix</b>', 'The balance of the oscillators: up is more DCO 1, down more DCO 2'],
+           ['<b>VCF FM</b>', 'The FM amount of the filter'],
+           ['<b>VCF Freq, VCF Res</b>', 'The filter\u2019s cutoff and resonance'],
+           ['<b>VCA 1, VCA 2</b>', 'The two volume stages'],
+           ['<b>ENV 1, 2, 3 Delay, Attack, Decay, Release</b>', 'The times of each envelope'],
+           ['<b>ENV 1, 2, 3 Amp</b>', 'The height of each envelope'],
+           ['<b>LFO 1, LFO 2 Speed</b>', 'How fast each LFO moves'],
+           ['<b>LFO 1, LFO 2 Amp</b>', 'How strong each LFO is'],
+           ['<b>Porta Time</b>', 'The glide time']],
+          [62 * mm, CW - 62 * mm]))
 
 story += chapter('Random',
     img('panel5.png'),
@@ -336,9 +572,9 @@ story += chapter('Random',
                                  'as they are'],
            ['Amount', 'How far the sound moves. Low values make a variation of the current sound; 100 % makes a '
                       'completely new patch'],
-           ['Keep it playable', 'On by default. Keeps the result audible and usable: the amplifier open, a volume '
-                                'envelope that sounds and ends, the filter not fully closed, at least one oscillator '
-                                'on, no extreme portamento, and no matrix bus on the VCAs'],
+           ['Keep it playable', 'On by default. Keeps nearly every result audible and usable: the volume open, a volume '
+                                'envelope that sounds and ends, the filter not closed, at least one oscillator '
+                                'on and no extreme portamento. Off: anything can happen, silence included'],
            ['RANDOMIZE', 'Rolls a new sound. The knobs on the other pages move to the new values'],
            ['UNDO', 'Returns to the sound before the last roll']],
           [32 * mm, CW - 32 * mm]),

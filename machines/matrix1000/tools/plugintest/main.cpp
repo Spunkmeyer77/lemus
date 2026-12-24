@@ -1,3 +1,4 @@
+#include <algorithm>
 // matrix1000plugintest: the Matrix-1000's processor headless. The first start (re-initialization and
 // calibration, cached), a ROM patch from the keys, a MIDI note in tune, sleep (exact zeros) and
 // waking, the panel's keys reaching the firmware, POWER, the session state. Needs the ROMs from the
@@ -259,6 +260,40 @@ int editsTest(const juce::File &dir)
 			}
 			std::printf("round %d%s: %d blocks, level %.4f\n", round, stream ? " with aftertouch" : "", block - from, double(buf.getMagnitude(0, 128)));
 		}
+	// RANDOM at 100 %, kept playable: every roll must sound.
+	int silent = 0;
+	set(int(std::find_if(std::begin(kParams), std::end(kParams), [](const Param &q) { return juce::String(q.id) == "keymode"; }) - std::begin(kParams)), 0);
+	juce::MidiBuffer up;
+	for (int n : {48, 55, 60, 64})
+		up.addEvent(juce::MidiMessage::noteOff(1, n), 0);
+	p.processBlock(buf, up);
+	const int all = 0xffff;
+	for (int roll = 0; roll < 200; ++roll) {
+		juce::MidiBuffer off;
+		off.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+		off.addEvent(juce::MidiMessage::noteOff(1, 60), 1);
+		p.processBlock(buf, off);
+		p.randomize(all, 1.0f, true);
+		play(1.5, false);
+		juce::MidiBuffer one;
+		one.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8(100)), 0);
+		p.processBlock(buf, one);
+		float level = 0;
+		for (int i = 0; i < 250; ++i) {
+			play(0.01, false);
+			level = std::max(level, buf.getMagnitude(0, 128));
+		}
+		if (level < 0.003f) {
+			++silent;
+			std::printf("  silent roll %d (%.4f):", roll, double(level));
+			const auto r = p.ram();
+			for (int b = 9; b < 134; ++b)
+				std::printf(" %d", int(int8_t(r[size_t(0x1237 + b)])));
+			std::printf("\n");
+		}
+	}
+	std::printf("RANDOM: %d of 200 silent\n", silent);
+	wrong += silent > 20; // a wild roll can still close itself off
 	// Still running: another patch, a new note.
 	juce::MidiBuffer next;
 	next.addEvent(juce::MidiMessage::allNotesOff(1), 0);
@@ -335,7 +370,7 @@ int main(int argc, char **argv)
 			}
 			if (page < 7)
 				panel->showPageForTests(page);
-			const auto image = ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f);
+			const auto image = ed->createComponentSnapshot(ed->getLocalBounds(), true, 2.0f);
 			juce::FileOutputStream out(dir.getChildFile("editor-page" + juce::String(page + 1) + ".png"));
 			out.setPosition(0);
 			out.truncate();
@@ -346,7 +381,7 @@ int main(int argc, char **argv)
 			juce::FileOutputStream out(dir.getChildFile("hidden.png"));
 			out.setPosition(0);
 			out.truncate();
-			juce::PNGImageFormat().writeImageToStream(ed->createComponentSnapshot(ed->getLocalBounds(), true, 1.0f), out);
+			juce::PNGImageFormat().writeImageToStream(ed->createComponentSnapshot(ed->getLocalBounds(), true, 2.0f), out);
 		}
 		return 0;
 	}

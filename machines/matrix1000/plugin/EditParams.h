@@ -26,17 +26,17 @@ inline const char *const kWave[] = {"Off", "Pulse", "Wave", "Both", nullptr};
 inline const char *const kWave2[] = {"Off", "Pulse", "Wave", "Both", "Noise", nullptr};
 inline const char *const kLevers[] = {"Off", "Bend", "Vibrato", "Both", nullptr};
 inline const char *const kKeyPorta[] = {"Keys", "Porta", nullptr};
-inline const char *const kKeyPorta2[] = {"Off", "Keys", "Porta", nullptr};
+inline const char *const kKeyPorta2[] = {"Off", "Porta", "Keys", nullptr}; // bit 0 portamento, bit 1 keyboard
 inline const char *const kOffOn[] = {"Off", "On", nullptr};
 inline const char *const kSync[] = {"Off", "Soft", "Medium", "Hard", nullptr};
 inline const char *const kKeyMode[] = {"Reassign", "Rotate", "Unison", "Reassign Rob", nullptr};
-inline const char *const kPortaMode[] = {"Linear", "Constant", "Exponential", nullptr};
+inline const char *const kPortaMode[] = {"Const Speed", "Const Time", "Exponential", nullptr};
 inline const char *const kLfoWave[] = {"Triangle", "Saw Up", "Saw Down", "Square", "Random", "Noise", "Sampled", nullptr};
-inline const char *const kLfoTrig[] = {"Off", "Single", "Multi", "Ext Gate", nullptr};
+inline const char *const kLfoTrig[] = {"Off", "Single", "Multi", "External", nullptr};
 inline const char *const kEnvTrig[] = {"Single", "Single Reset", "Multi", "Multi Reset", "Ext Single", "Ext Single Reset",
                                        "Ext Multi", "Ext Multi Reset", nullptr};
 inline const char *const kEnvMode[] = {"Normal", "DADR", "Free Run", "Both", nullptr};
-inline const char *const kEnvLfo[] = {"Gated", "LFO 1", "Gated LFO 1", nullptr};
+inline const char *const kEnvLfo[] = {"Off", "Gated LFO 1", "LFO 1", nullptr}; // bit 0 gated, bit 1 LFO trigger (3 acts as 1)
 inline const char *const kRampTrig[] = {"Single", "Multi", "Ext Single", "Ext Gated", nullptr};
 inline const char *const kSource[] = {"Off", "ENV 1", "ENV 2", "ENV 3", "LFO 1", "LFO 2", "Vibrato", "Ramp 1", "Ramp 2",
                                       "Keyboard", "Portamento", "Tracking", "Kbd Gate", "Velocity", "Rel Velocity",

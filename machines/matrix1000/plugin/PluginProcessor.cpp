@@ -357,15 +357,19 @@ void Matrix1000Processor::randomize(int sections, float amount, bool playable)
 				if (kv.first == id)
 					kv.second = float(juce::jlimit(lo, hi, juce::roundToInt(kv.second)));
 		};
-		clamp("vca1", 40, 63);
-		clamp("vca2_env2", 40, 63);
-		clamp("env2_amp", 45, 63);
-		clamp("env2_delay", 0, 8);
-		clamp("env2_att", 0, 40);
-		clamp("env2_sus", 25, 63);
+		clamp("vca1", 52, 63);
+		clamp("vca2_env2", 56, 63); // audio taper: a little lower is a lot quieter
+		clamp("env2_amp", 56, 63);
+		clamp("env2_delay", 0, 4);
+		clamp("env2_att", 0, 25);
+		clamp("env2_sus", 30, 63);
 		clamp("env2_rel", 0, 45);
 		clamp("env2_mode", 0, 0);
-		clamp("vcf_freq", 30, 127);
+		clamp("env2_lfo", 0, 0);
+		for (auto &kv : next) // 4-7 wait for an external trigger, which the plugin doesn't have: silence
+			if (kv.first == "env2_trig")
+				kv.second = float(juce::roundToInt(kv.second) & 3);
+		clamp("vcf_freq", 50, 127);
 		clamp("vcf_res", 0, 50);
 		clamp("porta_rate", 0, 20);
 		auto value = [&](const juce::String &id) {
@@ -384,10 +388,38 @@ void Matrix1000Processor::randomize(int sections, float amount, bool playable)
 			if (!found)
 				next.emplace_back("dco1_wave", 2.0f);
 		}
-		for (int i = 1; i <= kMatrixSlots; ++i)
-			for (auto &kv : next)
-				if (kv.first == "mod" + juce::String(i) + "_dst" && (kv.second == 11.0f || kv.second == 12.0f))
-					kv.second = 0.0f; // VCA 1 / VCA 2: off
+		// The mix not wholly on an oscillator that is off (0: DCO 2 only, 63: DCO 1 only), and no
+		// pulse so thin that it vanishes.
+		auto put = [&](const char *id, int lo, int hi) {
+			clamp(id, lo, hi);
+			if (value(id) < lo || value(id) > hi)
+				next.emplace_back(id, float(juce::jlimit(lo, hi, value(id))));
+		};
+		put("mix", value("dco2_wave") == 0 ? 42 : 0, value("dco1_wave") == 0 ? 21 : 63);
+		clamp("dco1_pw", 18, 44);
+		clamp("dco2_pw", 18, 44);
+		clamp("dco1_pwlfo2", -20, 20);
+		clamp("dco2_pwlfo2", -20, 20);
+		// Velocity adds to the volume, never takes it all away; the filter isn't pulled shut.
+		clamp("vca1_vel", 0, 63);
+		clamp("env2_vel", 0, 63);
+		clamp("vcf_env1", value("vcf_freq") < 70 ? 0 : -25, 63);
+		clamp("vcf_press", 0, 63);
+		int filterRoom = juce::jmax(0, value("vcf_freq") - 45) / 2; // what the buses may take together
+		for (int i = 1; i <= kMatrixSlots; ++i) {
+			const auto bus = "mod" + juce::String(i);
+			const int dst = value(bus + "_dst"), amt = value(bus + "_amt");
+			// VCA 1, VCA 2 and ENV 2's delay, attack and amplitude: off.
+			if (dst == 11 || dst == 12 || dst == 18 || dst == 19 || dst == 22) {
+				clamp((bus + "_dst").toRawUTF8(), 0, 0);
+			} else if (dst == 9) { // VCF Freq
+				const int lo = -juce::jmin(20, filterRoom);
+				clamp((bus + "_amt").toRawUTF8(), lo, 63);
+				filterRoom += juce::jmin(0, juce::jmax(lo, amt));
+			} else if (dst == 7 || dst == 2 || dst == 5) { // Mix, pulse widths
+				clamp((bus + "_amt").toRawUTF8(), -8, 8);
+			}
+		}
 	}
 
 	// Kept for UNDO: what was there before.

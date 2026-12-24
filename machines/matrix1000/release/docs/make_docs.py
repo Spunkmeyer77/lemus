@@ -206,6 +206,12 @@ manual = [
 history = [
     chapter('Update History',
             P('UNIT 1000 by Transistor Labs. Newest version first.'),
+            Paragraph('Version 1.1.6', h2),
+            P('\u2022 Corrected names: \u201cKeys\u201d and \u201cPorta\u201d were exchanged in DCO 2 and the VCF, and the '
+              'envelopes\u2019 LFO Trig settings were misnamed. Sounds and projects do not change.<br/>'
+              '\u2022 Clearer names for the Porta Mode settings.<br/>'
+              '\u2022 RANDOM: Keep it playable gives an audible sound nearly every time.<br/>'
+              '\u2022 The user manual describes every control.'),
             Paragraph('Version 1.1.5', h2),
             P('\u2022 Knobs respond in real time: a cutoff sweep, or any other knob move, no longer freezes the sound.<br/>'
               '\u2022 ENV 1 Sustain now works (it was changing ENV 2 Amplitude, a fault of the original firmware).<br/>'
