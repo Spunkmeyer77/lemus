@@ -1,8 +1,9 @@
 # TR-6oh6: what this fork adds to ro-drums-606
 
 TR-6oh6 is Transistor Labs' fork of Lemus's ro-drums-606 0.1.4, free and under the same AGPLv3. It has its
-own name, company and codes (`machine.cmake`), so it installs beside Lemus's. It uses the same ROM and
-the same artwork files (`ro-drums-606-maker.png` and so on) from the same folder.
+own name, company and codes (`machine.cmake`), so it installs beside Lemus's. It uses the same ROM from the
+same folder. Its panel artwork can be its own: `TR-6oh6-maker`, `-name`, `-model` and `-tagline` (`.svg` or
+`.png`, anywhere in the ROM folder). A place without one takes ro-drums-606's file.
 
 ## The strip under the panel (`plugin/MixStrip.*`)
 

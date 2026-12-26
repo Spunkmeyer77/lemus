@@ -100,6 +100,9 @@ struct ArtworkSpec {
 	// The name the machine's own plugin ships under, from its machine.cmake (none: empty). A place's
 	// file can then be called <plugin>-<place> and sit anywhere in the ROM folder.
 	juce::String plugin;
+	// A fork's plugin: the name of the plugin it was made from, whose files it uses for the places
+	// that have none of its own (<plugin>-<place>, which here win over every other).
+	juce::String base;
 
 	juce::String folder() const { return name.upToLastOccurrenceOf(".", false, false); }
 	// The RomSet name a place's file goes under (host/Artwork.h reads it from there).

@@ -51,9 +51,10 @@ struct MachineInfo {
 
 // A driver as a host's list holds it: with the name its own plugin ships under (from machine.cmake,
 // by the generated list).
-inline MachineInfo withPluginName(MachineInfo machine, const char *plugin)
+inline MachineInfo withPluginName(MachineInfo machine, const char *plugin, const char *base = "")
 {
 	machine.artwork.plugin = plugin;
+	machine.artwork.base = base;
 	return machine;
 }
 

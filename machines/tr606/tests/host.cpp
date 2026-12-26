@@ -218,7 +218,13 @@ void testArtworkPlaces()
 	folder.add("ro-drums-606-model.png", pngOf(120, 30, {}));
 	LemusProcessor named;
 	named.selectMachine("tr606");
-	check(pictureOf(named, "tr606") == 2, "or a file named after the plugin, anywhere in the ROM folder");
+	check(pictureOf(named, "tr606") == 2, "or a file made for ro-drums-606, anywhere in the ROM folder");
+	folder.add("artwork/tr606/maker.png", pngOf(120, 30, {}));
+	folder.add("TR-6oh6-model.svg", block(svg));
+	folder.add("TR-6oh6-maker.svg", block(svg));
+	LemusProcessor own;
+	own.selectMachine("tr606");
+	check(pictureOf(own, "tr606") == 1 && pictureOf(own, "roland") == 1, "TR-6oh6's own files win over ro-drums-606's and over artwork/tr606/");
 }
 
 void testEditor()
@@ -282,6 +288,7 @@ LEMUS_HOST_TEST(tr606)
 	g_rom = privateRom("tr606", "d650c-128.ic4");
 	if (g_rom.isEmpty()) {
 		std::printf("\nNo TR-606 ROM in the private folder: TR-606 checks skipped.\n");
+		testArtworkPlaces(); // TR-6oh6: this one needs no ROM
 		return;
 	}
 	testRom();

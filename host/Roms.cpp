@@ -447,7 +447,8 @@ std::vector<PlaceFile> findPlaceFiles(const juce::File &folder, const ArtworkSpe
 		if (!lookedForNamed) {
 			lookedForNamed = true;
 			for (const auto &entry : juce::RangedDirectoryIterator(folder, true, "*", juce::File::findFiles))
-				if (entry.getFile().getFileName().startsWithIgnoreCase(spec.plugin + "-"))
+				if (const auto n = entry.getFile().getFileName(); n.startsWithIgnoreCase(spec.plugin + "-")
+				    || (spec.base.isNotEmpty() && n.startsWithIgnoreCase(spec.base + "-")))
 					named.add(entry.getFile());
 			named.sort();
 		}
@@ -456,7 +457,10 @@ std::vector<PlaceFile> findPlaceFiles(const juce::File &folder, const ArtworkSpe
 	for (const auto &place : spec.places) {
 		PlaceFile pf;
 		pf.place = place.id;
-		take(loose, place.id, pf);
+		if (spec.base.isNotEmpty())
+			take(namedFiles(), placeFileName(spec, place.id), pf);
+		if (pf.data.isEmpty())
+			take(loose, place.id, pf);
 		if (pf.data.isEmpty() && zip != nullptr)
 			for (const char *ext : {".svg", ".png"}) {
 				for (int i = 0; i < zip->getNumEntries() && pf.data.isEmpty(); ++i) {
@@ -472,7 +476,7 @@ std::vector<PlaceFile> findPlaceFiles(const juce::File &folder, const ArtworkSpe
 					break;
 			}
 		if (pf.data.isEmpty() && spec.plugin.isNotEmpty())
-			take(namedFiles(), placeFileName(spec, place.id), pf);
+			take(namedFiles(), spec.base.isNotEmpty() ? spec.base + "-" + place.id : placeFileName(spec, place.id), pf);
 		if (!pf.data.isEmpty())
 			found.push_back(std::move(pf));
 	}
