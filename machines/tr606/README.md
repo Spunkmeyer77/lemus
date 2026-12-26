@@ -75,13 +75,9 @@ SELECTOR key to pick the pattern, hold it and press CLEAR to clear it; press RUN
 press FUNCTION, hold FUNCTION and press the last step's key; then pick an instrument and press the
 steps it plays (or TAP them in time).
 
-A new instance holds the owner's manual's sample rhythms (pp.34-40), the tracks empty
-(`core/factory.cpp`). Group I: 1 TANGO, 2 ENKA, 3 HABANERA, 4 MAMBO, 5 DISCO, 6 ROCK'N ROLL, 7 and 8
-INTRO/FILLIN, 9 and 10 BOSSA NOVA, 11-12 and 13-14 ROCK, 15-16 INTRO/FILLIN. Group II: 1 SLOW ROCK,
-2-3 ROCK 7/4, 4 SHUFFLE, 5 and 6 ROCK 5/4, 7-8 and 9-10 ROCK, 11-12 RHYTHM used over 2 scales,
-13 BOOGIE, 14-16 RHYTHM used over 2 scales. A dash is a chain: press its first and last keys
-together. Rhythm 19's second chart doesn't fit in the 32 patterns. The RAM is saved with the
-session; the State pop-up's Reset brings the sample rhythms back.
+In TR-6oh6 a new instance's patterns and tracks are empty (Lemus's ro-drums-606 starts with the owner's
+manual's sample rhythms). Each pattern starts at scale 1 with 16 steps. The RAM is saved with the
+session; the State pop-up's Reset empties it.
 
 MIDI plays the voices directly (General MIDI drum notes: 36 BD, 38 SD, 43 LT, 50 HT, 49 CY, 46 OH,
 42 CH), velocity 100 and up accented. With SYNC on, the host's transport runs the sequencer (24

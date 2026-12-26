@@ -100,6 +100,16 @@ std::vector<Machine::Factory> Machine::factoryRhythms()
 	return out;
 }
 
+void Machine::writeEmptyPatterns()
+{
+	m_xram.fill(0);
+	for (int p = 0; p < 32; ++p) {
+		const int base = (p & 15) << 4 | (p >> 4) << 8;
+		m_xram[size_t(1024 + (base | 0xe))] = kScaleCode[0];
+		m_xram[size_t(1024 + (base | 0xf))] = 15;
+	}
+}
+
 void Machine::writeFactoryRhythms()
 {
 	m_xram.fill(0);

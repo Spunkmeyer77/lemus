@@ -23,6 +23,11 @@ same folder. Its panel artwork can be its own: `TR-6oh6-maker`, `-name`, `-model
 
 `tr606plugintest` checks all of it (without the ROM: from MIDI).
 
+## Memory
+
+A new instance's 32 patterns and 8 tracks are empty, each pattern at scale 1 with 16 steps
+(`Machine::writeEmptyPatterns`). Sessions keep the patterns they were saved with.
+
 ## CPU
 
 `busy`, instructions for a second of audio at 48 kHz (callgrind, x86-64): Lemus 0.1.4 9026 M, HD

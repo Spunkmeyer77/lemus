@@ -116,7 +116,7 @@ TR606Processor::TR606Processor(const juce::MemoryBlock *rom, lemus::Artwork artw
 	m_params.addParameterListener(kQualityId, this);
 	m_board.setEco(wantsEco());
 	m_romOk = rom != nullptr && m_machine.setRom(static_cast<const uint8_t *>(rom->getData()), rom->getSize());
-	m_machine.writeFactoryRhythms(); // a new instance holds the sample rhythms; a session's own RAM replaces them
+	m_machine.writeEmptyPatterns(); // a new instance's patterns are empty; a session's own RAM replaces them
 	m_machine.powerOn();
 	m_board.setCalibration(tr606::unitCalibration());
 	m_queue.reserve(64);

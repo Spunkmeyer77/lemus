@@ -2,7 +2,7 @@
 // (velocity 100 and up accents), that the firmware's pattern write and play work from the panel's
 // keys on the internal clock and follow a fake host transport (DIN sync), that tracks (TRACK WRITE
 // and PLAY, chained patterns, D.C., D.S., bar selection, DEL and INS, a 70-bar track 8) do what the
-// owner's manual says on the CPU board alone, that a new instance holds the factory rhythms and the
+// owner's manual says on the CPU board alone, that a new instance's patterns are empty and the
 // firmware plays each as its chart, that the idle board
 // sleeps (exact zeros) and wakes sounding as before, that POWER works, that voice mode works
 // without the ROM, that state (parameters, RAM, the CPU) round-trips, and that random settings and
@@ -11,7 +11,7 @@
 //                                 run cut short)
 //   tr606plugintest --panel OUT.png [SCALE] [running|off] [service [zoomZ,X,Y] [offdefault]] [standalone] [strip]
 //                                 (draws the hardware view; standalone: as the app shows it)
-//   tr606plugintest --clip OUT.wav I|II KEY[-LAST] PASSES   (a factory rhythm as a new instance plays it: the site's clips)
+//   tr606plugintest --clip OUT.wav I|II KEY[-LAST] PASSES   (a factory rhythm: the site's clips)
 //   tr606plugintest --voices OUT.wav                       (each voice from MIDI, plain then accented)
 #include "HardwareView.h"
 #include "PluginProcessor.h"
@@ -400,11 +400,7 @@ void tracks(const juce::MemoryBlock &rom)
 
 void factory(const juce::MemoryBlock &rom)
 {
-	std::printf("\nFactory rhythms: a new instance's patterns, played by the firmware, against the manual's charts\n");
-	TR606Processor fresh(&rom);
-	tr606::Machine ref;
-	ref.writeFactoryRhythms();
-	check(fresh.ram() == std::vector<uint8_t>(ref.ram().begin(), ref.ram().end()), "a new instance holds the factory rhythms");
+	std::printf("\nFactory rhythms, played by the firmware, against the manual's charts\n");
 	Board b;
 	b.m.setRom(static_cast<const uint8_t *>(rom.getData()), rom.getSize());
 	b.m.writeFactoryRhythms();
@@ -859,6 +855,26 @@ void forkChecks(double rate)
 	using namespace tr606;
 	using P = TR606Processor;
 	std::printf("\nTR-6oh6: mutes, solos, flams, outputs, quality\n");
+	{
+		// the memory: IC7 the steps, IC8 each pattern's scale and last step, and the tracks
+		P fresh(nullptr);
+		const auto ram = fresh.ram();
+		bool empty = true;
+		for (size_t a = 0; a < ram.size(); ++a) {
+			const size_t cell = a - 1024;
+			const bool scale = a >= 1024 && cell < 512 && (cell & 15) == 14, last = a >= 1024 && cell < 512 && (cell & 15) == 15;
+			empty = empty && ram[a] == (scale ? 5 : last ? 15 : 0); // scale 1's code, 16 steps (docs/firmware.md)
+		}
+		check(empty, "a new instance: all 32 patterns and the tracks empty, each pattern at scale 1 with 16 steps");
+		tr606::Machine rhythms;
+		rhythms.writeFactoryRhythms();
+		P mine(nullptr), opened(nullptr);
+		mine.setRam({rhythms.ram().begin(), rhythms.ram().end()});
+		juce::MemoryBlock m;
+		mine.getStateInformation(m);
+		opened.setStateInformation(m.getData(), int(m.getSize()));
+		check(opened.ram() == mine.ram() && opened.ram() != ram, "a session saved with patterns (0.1.0's rhythms too) opens with them");
+	}
 	const int notes[kVoices] = {36, 38, 43, 50, 49, 46, 42};
 	auto set = [](P &p, const char *id, float v) { p.params().getParameter(id)->setValueNotifyingHost(v); };
 	// every drum in turn, 0.6 s apart, accents on every other one; every output the layout has
@@ -1156,6 +1172,9 @@ int clip(int argc, char **argv)
 			pass += double(f.steps.size()) * step;
 		}
 	TR606Processor p(&rom);
+	tr606::Machine rhythms;
+	rhythms.writeFactoryRhythms();
+	p.setRam({rhythms.ram().begin(), rhythms.ram().end()});
 	FakePlayHead ph;
 	p.setPlayHead(&ph);
 	p.prepareToPlay(rate, 512);

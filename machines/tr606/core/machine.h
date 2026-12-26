@@ -87,6 +87,9 @@ public:
 	};
 	static std::vector<Factory> factoryRhythms();
 	void writeFactoryRhythms();
+	// TR-6oh6: every pattern and track empty, each pattern at scale 1 with 16 steps, as after CLEAR and
+	// FUNCTION on the unit (all zeros would be a scale the firmware has no code for, and one step).
+	void writeEmptyPatterns();
 	// The board: the battery-backed RAM, then the CPU and the ports' latches.
 	std::vector<uint8_t> saveState() const;
 	bool loadState(const std::vector<uint8_t> &data);
