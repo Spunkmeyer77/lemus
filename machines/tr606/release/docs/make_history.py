@@ -20,6 +20,9 @@ HEAD = 38 * mm
 # newest first
 VERSIONS = [
     ('0.1.1 beta', [
+        'TRACK/INSTRUMENT and MODE change only when you click a label. The mouse wheel and dragging no longer move them.',
+        'Shift-click an instrument label to mute that drum, Cmd-click (Ctrl-click on Windows) to solo it. '
+        'A frame round the label shows it: red for mute, orange for solo.',
         'A new TR-6oh6 opens with all its patterns and tracks empty. Projects keep the patterns they were saved with. '
         'State > Reset also empties the memory.',
         'TR-6oh6 can have its own panel artwork: TR-6oh6-maker, TR-6oh6-name, TR-6oh6-model and TR-6oh6-tagline '

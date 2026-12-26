@@ -13,7 +13,9 @@ namespace tr606 {
 // The TR-606's top panel, drawn from the measured layout (docs/panel.json, embedded as is) at
 // 4 px/mm, with the plugin bar underneath. The level knobs, TEMPO and VOLUME drag vertically
 // (shift for fine, double click resets); VOLUME's fully anticlockwise end is its POWER SW, OFF.
-// TRACK/INSTRUMENT and MODE click or drag between detents, SCALE clicks or drags to its nearest
+// TRACK/INSTRUMENT and MODE go to the printed label or dot that is clicked and to nothing else (TR-6oh6:
+// no wheel, no dragging, so they can't be moved by accident; shift on a drum's label mutes it, command,
+// or ctrl on Windows, solos it), SCALE clicks or drags to its nearest
 // position, keys press and release like the real ones, and the LEDs show the firmware's. The
 // computer keyboard plays the panel keys; '?' lists them. SERVICE takes the panel off
 // (HardwareService.cpp): the three boards with their parts where the service notes' drawing puts
@@ -56,6 +58,8 @@ public:
 		juce::var v;
 	};
 	static const std::vector<Element> &elements();
+	// Where a click selects position k of a rotary switch: its label, its number and its dot, in mm.
+	static juce::Rectangle<float> switchLabel(const Element &, int k);
 
 	// SERVICE (HardwareService.cpp). Tools (tr606plugintest): shown or not; a trimmer's row in view
 	// px; a point of the boards in view px (panel mm, the switch board's folded out as drawn).
@@ -66,10 +70,11 @@ public:
 	void serviceView(float zoom, juce::Point<float> centreMm); // tools: zoomed onto a point of the boards
 
 private:
-	enum class HitKind { None, Knob, Switch, Slide, Key, BarSync, BarHelp, BarService, Board, Drawer, TrimRow, Trimmer };
+	enum class HitKind { None, Knob, Switch, SwitchLabel, Slide, Key, BarSync, BarHelp, BarService, Board, Drawer, TrimRow, Trimmer };
 	struct Hit {
 		HitKind kind = HitKind::None;
 		int index = -1; // element index
+		int position = -1; // SwitchLabel: the switch's position
 	};
 
 	void timerCallback() override;
@@ -79,6 +84,7 @@ private:
 	void drawStaticElement(juce::Graphics &, const Element &);
 	void drawKnob(juce::Graphics &, const Element &, float value, bool hover);
 	void drawRotary(juce::Graphics &, const Element &, int position, bool hover);
+	void drawSwitchLabels(juce::Graphics &, const Element &, int hover);
 	void drawSlide(juce::Graphics &, const Element &, int position, bool hover);
 	void drawKey(juce::Graphics &, const Element &, bool down, bool hover);
 	void drawLed(juce::Graphics &, const Element &, float level);

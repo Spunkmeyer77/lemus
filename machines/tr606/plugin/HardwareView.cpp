@@ -328,6 +328,32 @@ const std::vector<HardwareView::Element> &HardwareView::elements()
 	return list;
 }
 
+juce::Rectangle<float> HardwareView::switchLabel(const Element &sw, int k)
+{
+	static const auto areas = [] {
+		std::map<juce::String, std::vector<juce::Rectangle<float>>> out;
+		const char *const mode[] = {"box_mode_write_track", "box_mode_play_track", "label_mode_play_pattern", "label_mode_write_pattern"};
+		for (const auto &e : elements()) {
+			if (e.type != "rotary_switch")
+				continue;
+			auto &list = out[e.param];
+			if (auto *pos = e.v["positions"].getArray())
+				for (int i = 0; i < pos->size(); ++i) {
+					const auto &p = (*pos)[i];
+					auto r = juce::Rectangle<float>(1, 1).withCentre(pointOf(p["dot"]));
+					const auto name = p["label"].toString().toLowerCase();
+					for (const auto &l : elements())
+						if (e.param == "mode" ? i < 4 && l.id == mode[i] : l.id == "label_inst_" + name || l.id == "numbox_inst_" + name)
+							r = r.getUnion(l.box);
+					list.push_back(r.expanded(0.7f));
+				}
+		}
+		return out;
+	}();
+	const auto it = areas.find(sw.param);
+	return it != areas.end() && k >= 0 && k < int(it->second.size()) ? it->second[size_t(k)] : juce::Rectangle<float>();
+}
+
 HardwareView::HardwareView(TR606Processor &p) : m_proc(p), m_strip(p)
 {
 	m_strip.setBounds(0, kPanelHeight, kWidth, kStripHeight);
@@ -762,6 +788,30 @@ void HardwareView::drawRotary(juce::Graphics &g, const Element &e, int position,
 	barKnob(g, e.v, e.centre, angle, hover);
 }
 
+// Over the printed labels: the one under the mouse, and a frame round a muted (red) or soloed
+// (orange) drum's.
+void HardwareView::drawSwitchLabels(juce::Graphics &g, const Element &e, int hover)
+{
+	const auto frame = [&](int k, juce::Colour c, float fill) {
+		const auto r = switchLabel(e, k).reduced(0.15f);
+		g.setColour(c.withAlpha(fill));
+		g.fillRoundedRectangle(r, 0.7f);
+		g.setColour(c);
+		g.drawRoundedRectangle(r, 0.7f, 0.35f);
+	};
+	if (e.param == "instrument")
+		for (int v = 0; v < kVoices; ++v) {
+			if (paramValue(TR606Processor::kMuteIds[v]) > 0.5f)
+				frame(v + 1, juce::Colour(0xffd8203c), 0.14f);
+			else if (paramValue(TR606Processor::kSoloIds[v]) > 0.5f)
+				frame(v + 1, juce::Colour(0xffc75728), 0.14f);
+		}
+	if (hover >= 0) {
+		g.setColour(juce::Colours::white.withAlpha(0.28f));
+		g.fillRoundedRectangle(switchLabel(e, hover), 0.7f);
+	}
+}
+
 void HardwareView::drawSlide(juce::Graphics &g, const Element &e, int position, bool hover)
 {
 	const auto &v = e.v;
@@ -930,7 +980,12 @@ void HardwareView::drawHelp(juce::Graphics &g)
 	                           "F1-F4                         MODE: track write, track play, pattern play, pattern write",
 	                           "F5-F8                         SCALE 1-4",
 	                           "",
-	                           "Drag the levels, TEMPO and VOLUME like knobs; click or drag the rotary switches and SCALE.",
+	                           "Drag the levels, TEMPO and VOLUME like knobs; click or drag SCALE. TRACK/INSTRUMENT and MODE: click a label.",
+#if JUCE_MAC
+	                           "Shift-click an instrument's label mutes the drum, Cmd-click solos it.",
+#else
+	                           "Shift-click an instrument's label mutes the drum, Ctrl-click solos it.",
+#endif
 	                           "VOLUME fully anticlockwise is POWER SW OFF: the 606 off, its LEDs dark. Turn it up to switch on.",
 	                           "MIDI notes play the voices directly (36 BD, 38 SD, 43 LT, 50 HT, 49 CY, 46 OH, 42 CH):",
 	                           "velocity 100 and up accents; two octaves higher (60, 62, 67, 74, 73, 70, 66) plays a flam.",
@@ -948,6 +1003,18 @@ void HardwareView::drawTooltip(juce::Graphics &g)
 	if (h.index < 0 || h.kind == HitKind::Key || m_showHelp)
 		return;
 	const auto &e = elements()[size_t(h.index)];
+	if (h.kind == HitKind::SwitchLabel) {
+		if (e.param == "instrument" && h.position > 0) {
+			const auto r = switchLabel(e, h.position) * kPxPerMm;
+#if JUCE_MAC
+			const char *tip = "Click: select   Shift: mute   Cmd: solo";
+#else
+			const char *tip = "Click: select   Shift: mute   Ctrl: solo";
+#endif
+			lemus::panel::drawTooltip(g, tip, {r.getCentreX(), r.getBottom() + 4}, {0, 0, float(kWidth), float(kPanelHeight)}, kMono);
+		}
+		return;
+	}
 	lemus::panel::drawTooltip(g, tipText(e), {e.box.getCentreX() * kPxPerMm, e.box.getBottom() * kPxPerMm + 4}, {0, 0, float(kWidth), float(kPanelHeight)},
 	                          kMono);
 }
@@ -978,11 +1045,11 @@ void HardwareView::paint(juce::Graphics &g)
 		const auto &all = elements();
 		for (size_t i = 0; i < all.size(); ++i) {
 			const auto &e = all[i];
-			const bool hover = m_hover.index == int(i) || m_drag.index == int(i);
+			const bool hover = (m_hover.index == int(i) && m_hover.kind != HitKind::SwitchLabel) || (m_drag.index == int(i) && m_drag.kind != HitKind::SwitchLabel);
 			if (e.type == "knob")
 				drawKnob(g, e, knobValue(e), hover);
 			else if (e.type == "rotary_switch")
-				drawRotary(g, e, choiceIndex(e.param), hover);
+				drawRotary(g, e, choiceIndex(e.param), hover), drawSwitchLabels(g, e, m_hover.kind == HitKind::SwitchLabel && m_hover.index == int(i) ? m_hover.position : -1);
 			else if (e.type == "slide_switch")
 				drawSlide(g, e, slidePosition(e), hover);
 			else if (e.type == "key")
@@ -1021,8 +1088,9 @@ HardwareView::Hit HardwareView::hitAt(juce::Point<float> px) const
 			if (mm.getDistanceFrom(e.centre) < std::max(num(e.v["collar_d"]), num(e.v["knob_d"], 12) + 3) / 2)
 				return {HitKind::Knob, int(i)};
 		} else if (e.type == "rotary_switch") {
-			if (mm.getDistanceFrom(e.centre) < num(e.v["d"], 28) / 2 + 1)
-				return {HitKind::Switch, int(i)};
+			for (int k = 0; k < choiceCount(e.param); ++k)
+				if (switchLabel(e, k).contains(mm))
+					return {HitKind::SwitchLabel, int(i), k};
 		} else if (e.type == "slide_switch" && e.box.expanded(1.5f).contains(mm)) {
 			return {HitKind::Slide, int(i)};
 		} else if (e.type == "key" && (e.v["cutout_bbox"].isArray() ? rectOf(e.v["cutout_bbox"]) : e.box).contains(mm)) {
@@ -1036,9 +1104,10 @@ void HardwareView::mouseMove(const juce::MouseEvent &e)
 {
 	const auto h = hitAt(e.position);
 	const int part = m_service && h.kind == HitKind::Board ? partAt(e.position) : -1;
-	if (h.kind != m_hover.kind || h.index != m_hover.index || part != m_hoverPart) {
+	if (h.kind != m_hover.kind || h.index != m_hover.index || h.position != m_hover.position || part != m_hoverPart) {
 		m_hover = h;
 		m_hoverPart = part;
+		setMouseCursor(h.kind == HitKind::SwitchLabel ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
 		repaint();
 	}
 }
@@ -1079,7 +1148,19 @@ void HardwareView::mouseDown(const juce::MouseEvent &e)
 			m_dragStartValue = knobValue(el);
 			if (auto *p = m_proc.params().getParameter(el.param))
 				p->beginChangeGesture();
-		} else if (h.kind == HitKind::Switch) {
+		} else if (h.kind == HitKind::SwitchLabel) {
+			const bool mute = e.mods.isShiftDown(), solo = !mute && e.mods.isCommandDown();
+			if (!mute && !solo) {
+				setChoice(el.param, h.position);
+			} else if (el.param == "instrument" && h.position > 0) { // a drum's: AC, the first, is none
+				const char *const *ids = mute ? TR606Processor::kMuteIds : TR606Processor::kSoloIds;
+				if (auto *p = m_proc.params().getParameter(ids[h.position - 1])) {
+					p->beginChangeGesture();
+					p->setValueNotifyingHost(p->getValue() > 0.5f ? 0.0f : 1.0f);
+					p->endChangeGesture();
+				}
+			}
+		} else if (h.kind == HitKind::Switch) { // SERVICE only: no labels there
 			m_dragStartValue = float(choiceIndex(el.param));
 			// a click by a dot goes there; on the knob it steps clockwise (mouseUp)
 			int best = -1;
@@ -1180,8 +1261,6 @@ void HardwareView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWh
 	const auto &el = elements()[size_t(h.index)];
 	if (h.kind == HitKind::Knob)
 		setKnob(el, knobValue(el) + w.deltaY * (e.mods.isShiftDown() ? 0.02f : 0.1f));
-	else if (h.kind == HitKind::Switch)
-		setChoice(el.param, choiceIndex(el.param) + (w.deltaY > 0 ? 1 : -1));
 	else if (h.kind == HitKind::Slide) // up the slot: towards 4
 		setSlidePosition(el, juce::jlimit(0, 3, slidePosition(el) + (w.deltaY > 0 ? -1 : 1)));
 	repaint();

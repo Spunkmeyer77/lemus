@@ -1040,6 +1040,72 @@ void forkChecks(double rate)
 		check(!p.board().eco(), "HD builds the board again");
 	}
 	{
+		// TRACK/INSTRUMENT and MODE: only their labels select; shift mutes and command solos a drum
+		P p(nullptr);
+		p.prepareToPlay(rate, 256);
+		HardwareView view(p);
+		auto src = juce::Desktop::getInstance().getMainMouseSource();
+		const auto now = juce::Time::getCurrentTime();
+		auto event = [&](juce::Point<float> at, juce::ModifierKeys m, juce::Point<float> from) {
+			return juce::MouseEvent(src, at, m, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &view, &view, now, from, now, 1, at != from);
+		};
+		auto click = [&](juce::Point<float> at, int mods = 0) {
+			const auto e = event(at, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | mods), at);
+			view.mouseDown(e);
+			view.mouseUp(e);
+		};
+		auto value = [&](const char *id) { return p.params().getParameter(id)->getValue(); };
+		auto index = [&](const char *id) { return dynamic_cast<juce::AudioParameterChoice *>(p.params().getParameter(id))->getIndex(); };
+		bool labels = true, apart = true, still = true, muted = true, soloed = true;
+		for (const auto &e : HardwareView::elements()) {
+			if (e.type != "rotary_switch")
+				continue;
+			const char *id = e.param == "mode" ? P::kModeId : P::kInstrumentId;
+			const int n = e.param == "mode" ? 4 : 8;
+			for (int k = 0; k < n; ++k) {
+				const auto r = HardwareView::switchLabel(e, k);
+				apart = apart && r.getWidth() > 5;
+				for (int j = 0; j < k; ++j)
+					apart = apart && !r.intersects(HardwareView::switchLabel(e, j));
+				for (const auto q : {r.getCentre(), r.getTopLeft().translated(0.3f, 0.3f), r.getBottomRight().translated(-0.3f, -0.3f)}) {
+					set(p, id, k == 0 ? 1.0f : 0.0f);
+					click(q * HardwareView::kPxPerMm);
+					labels = labels && index(id) == k;
+				}
+				const int was = index(id);
+				juce::MouseWheelDetails w{0, 0.5f, false, false, false};
+				for (const auto q : {r.getCentre(), e.centre})
+					view.mouseWheelMove(event(q * HardwareView::kPxPerMm, {}, q * HardwareView::kPxPerMm), w);
+				click(e.centre * HardwareView::kPxPerMm);
+				const auto c = e.centre * HardwareView::kPxPerMm, to = c.translated(0, -120);
+				const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+				view.mouseDown(event(c, left, c));
+				view.mouseDrag(event(to, left, c));
+				view.mouseUp(event(to, left, c));
+				still = still && index(id) == was;
+				if (n == 8) {
+					click(r.getCentre() * HardwareView::kPxPerMm, juce::ModifierKeys::shiftModifier);
+					int on = 0;
+					for (int v = 0; v < kVoices; ++v)
+						on += value(P::kMuteIds[v]) > 0.5f ? (v == k - 1 ? 1 : 100) : 0;
+					muted = muted && on == (k > 0 ? 1 : 0) && index(id) == was;
+					click(r.getCentre() * HardwareView::kPxPerMm, juce::ModifierKeys::shiftModifier);
+					click(r.getCentre() * HardwareView::kPxPerMm, juce::ModifierKeys::commandModifier);
+					on = 0;
+					for (int v = 0; v < kVoices; ++v)
+						on += (value(P::kSoloIds[v]) > 0.5f ? (v == k - 1 ? 1 : 100) : 0) + (value(P::kMuteIds[v]) > 0.5f ? 100 : 0);
+					soloed = soloed && on == (k > 0 ? 1 : 0) && index(id) == was;
+					click(r.getCentre() * HardwareView::kPxPerMm, juce::ModifierKeys::commandModifier);
+				}
+			}
+		}
+		check(apart, "TRACK/INSTRUMENT and MODE: every position has a label to click, none over another's");
+		check(labels, "a click on each label (its text, its number, its edges) selects it");
+		check(still, "the wheel, a click on the knob and a drag leave the selectors where they are");
+		check(muted, "shift-click on a drum's label mutes it, and only it, and again brings it back; the selector stays");
+		check(soloed, "command-click solos it the same way");
+	}
+	{
 		P a(nullptr), b(nullptr);
 		set(a, P::kMuteIds[0], 1.0f);
 		set(a, P::kFlamIds[4], 1.0f);

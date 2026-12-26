@@ -23,6 +23,12 @@ same folder. Its panel artwork can be its own: `TR-6oh6-maker`, `-name`, `-model
 
 `tr606plugintest` checks all of it (without the ROM: from MIDI).
 
+## The selectors
+
+TRACK/INSTRUMENT and MODE take a click on a printed label, its number or its dot, and nothing else: no
+wheel, no dragging, no stepping from the knob (SERVICE, which has no labels, keeps its clicks and drags). On an instrument's label
+shift-click mutes the drum and command-click (ctrl on Windows) solos it; a frame round the label shows it.
+
 ## Memory
 
 A new instance's 32 patterns and 8 tracks are empty, each pattern at scale 1 with 16 steps
