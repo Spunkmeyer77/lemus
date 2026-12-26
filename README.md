@@ -7,7 +7,7 @@ for Mac and Windows.
 |---|---|---|---|
 | **[UNIT 1000](#unit-1000)** | The Oberheim Matrix-1000 with a full editor | 1.1.5 | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-Windows-Setup.exe) |
 | **[UNIT XP](#unit-xp)** | The Oberheim Xpander with a full editor | 0.1.2 beta | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/unitxp-v0.1.2-beta/UNIT-XP-0.1.2-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/unitxp-v0.1.2-beta/UNIT-XP-0.1.2-Windows-Setup.exe) |
-| **[TR-6oh6](#tr-6oh6)** | The Roland TR-606 with an output, a mute, a solo and a flam for every drum | 0.1.1 beta | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-Windows-Setup.exe) |
+| **[TR-6oh6](#tr-6oh6)** | The Roland TR-606 with an output, a mute, a solo and a flam for every drum | 0.1.2 beta | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.2/TR-6oh6-0.1.2-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.2/TR-6oh6-0.1.2-Windows-Setup.exe) |
 
 All three run the machine's own original software on the [Lemus](https://lemusdev.org) emulation. **You need
 your own ROM files** (TR-6oh6 plays from MIDI without one): see [The ROM files](#the-rom-files) before you download.
@@ -71,19 +71,21 @@ The TR-606 Drumatix with its original sequencer, and what the real one never had
 - **Outputs:** send any drum to its own track in your DAW, at the same level as in the mix
 - **Mute and solo** for every drum, on its keys or by shift- or Cmd-clicking its label (Ctrl on Windows)
 - **Flam** for every drum, on accented steps or on every hit, with an adjustable time
+- **Draw steps** by dragging the mouse along the step keys
+- **MIDI PRINT:** drag the pattern, or a chain of them, into your DAW as a MIDI clip
 - **ECO mode:** about 42 % less CPU work than ro-drums-606 on a busy pattern. HD runs at the full rate
 - Free, and installs beside ro-drums-606
 
 This one is a beta. Without the ROM it plays from MIDI, with no sequencer.
 
-**Download TR-6oh6 0.1.1 beta**
+**Download TR-6oh6 0.1.2 beta**
 
 | | Installer | Plugin only |
 |---|---|---|
-| **Mac** | [TR-6oh6-0.1.1-macOS.pkg](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-macOS.pkg) | [Audio Unit](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-macOS-AU.zip) · [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-macOS-VST3.zip) |
-| **Windows** | [TR-6oh6-0.1.1-Windows-Setup.exe](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-Windows-Setup.exe) | [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-Windows-VST3.zip) |
+| **Mac** | [TR-6oh6-0.1.2-macOS.pkg](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.2/TR-6oh6-0.1.2-macOS.pkg) | [Audio Unit](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.2/TR-6oh6-0.1.2-macOS-AU.zip) · [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.2/TR-6oh6-0.1.2-macOS-VST3.zip) |
+| **Windows** | [TR-6oh6-0.1.2-Windows-Setup.exe](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.2/TR-6oh6-0.1.2-Windows-Setup.exe) | [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.2/TR-6oh6-0.1.2-Windows-VST3.zip) |
 
-[Update history (PDF)](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6.0.1.1.Update.History.pdf) ·
+[Update history (PDF)](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.2/TR-6oh6.0.1.2.Update.History.pdf) ·
 [Source code](https://github.com/Spunkmeyer77/lemus/tree/tr6oh6)
 
 ## The ROM files
