@@ -46,6 +46,11 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 4 --target plugin_tr606_VST3 plugin_tr606_Standalone
         if: runner.os == 'Windows'
+      - name: Test the plugin (no ROM, from MIDI)
+        run: |
+          cmake --build build --config Release --parallel 4 --target tr606plugintest
+          T=$(find build/tr606plugintest_artefacts -type f \( -name tr606plugintest -o -name tr606plugintest.exe \) | head -1)
+          TR606_QUICK=1 "$T"
       - name: Check the oldest macOS (must run on macOS 12 Monterey)
         if: runner.os == 'macOS'
         run: |
