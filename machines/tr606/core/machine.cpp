@@ -79,6 +79,7 @@ void Machine::powerOn()
 	m_portC = m_portD = m_portE = m_portF = m_portG = 0;
 	m_portH = 0xf;
 	m_portI = 0;
+	m_stepsRead = m_playedPattern = -1;
 	m_cycleAcc = 0;
 	m_irqAcc = 0;
 	m_data = 0;
@@ -154,6 +155,8 @@ uint8_t Machine::read(int port)
 	}
 	case ucom43::C: {
 		const int a = ramAddress();
+		if (a >= 0 && a < 1024 && !(m_portI & weBit()))
+			m_stepsRead = a;
 		return a < 0 || (m_portI & weBit()) ? 0 : m_xram[size_t(a)]; // PI0 high writes (Q412 inverts it into /WE)
 	}
 	default:
@@ -176,6 +179,8 @@ void Machine::write(int port, uint8_t data)
 		m_portI = data & 7;
 		if ((m_portI & kTriggerBit) && !(old & kTriggerBit)) {
 			++m_pulses;
+			if (m_stepsRead >= 0)
+				m_playedPattern = (m_stepsRead >> 4 & 15) | (m_stepsRead >> 8 & 1) << 4;
 			m_changed = true;
 		}
 		break;
@@ -317,6 +322,7 @@ bool Machine::loadState(const std::vector<uint8_t> &v)
 	m_portG = ports[4];
 	m_portH = ports[5];
 	m_portI = ports[6];
+	m_stepsRead = m_playedPattern = -1;
 	m_data = data;
 	m_cycleAcc = 0;
 	m_irqAcc = 0;

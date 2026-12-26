@@ -34,6 +34,7 @@ public:
 	~HardwareView() override;
 
 	void paint(juce::Graphics &) override;
+	void paintOverChildren(juce::Graphics &) override;
 	void mouseMove(const juce::MouseEvent &) override;
 	void mouseExit(const juce::MouseEvent &) override;
 	void mouseDown(const juce::MouseEvent &) override;
@@ -58,6 +59,11 @@ public:
 		juce::var v;
 	};
 	static const std::vector<Element> &elements();
+	static juce::File settingsFile; // tools: HELP's setting somewhere else
+	bool helpOn() const { return m_tips; }
+	juce::Rectangle<float> barPill(const char *name) const; // tools: "HELP", "MIDI PRINT"
+	static juce::File printFolder(); // MIDI PRINT's file, one at a time, in the system's temporary folder
+	juce::File writePrint();         // it, for the pattern shown; none if it has no notes
 	// Where a click selects position k of a rotary switch: its label, its number and its dot, in mm.
 	static juce::Rectangle<float> switchLabel(const Element &, int k);
 
@@ -70,7 +76,7 @@ public:
 	void serviceView(float zoom, juce::Point<float> centreMm); // tools: zoomed onto a point of the boards
 
 private:
-	enum class HitKind { None, Knob, Switch, SwitchLabel, Slide, Key, BarSync, BarHelp, BarService, Board, Drawer, TrimRow, Trimmer };
+	enum class HitKind { None, Knob, Switch, SwitchLabel, Slide, Key, BarSync, BarHelp, BarService, BarTips, BarPrint, Board, Drawer, TrimRow, Trimmer };
 	struct Hit {
 		HitKind kind = HitKind::None;
 		int index = -1; // element index
@@ -148,7 +154,20 @@ private:
 	lemus::panel::Keys m_held; // by element: the keys held by the mouse and the computer keyboard
 	lemus::panel::Bar m_bar{kWidth, kBarTop, kBarHeight};
 	MixStrip m_strip;
-	int m_barSync = -1, m_barService = -1;
+	int m_barSync = -1, m_barService = -1, m_barPrint = -1, m_barTips = -1;
+	// HELP on the bar: the little windows over the controls the mouse is on. Off until it's clicked; kept
+	// for every instance. (A knob's value while it is turned shows either way.)
+	bool m_tips = false;
+	// Steps being drawn (PATTERN WRITE, running): set or cleared as the first one was, by the mouse's
+	// column whatever its height, so a quick or wavering drag misses none.
+	bool m_painting = false, m_paintOn = false;
+	int m_paintStep = -1;
+	void paintTo(int step);
+	int stepAt(float x) const; // the step key nearest across the panel
+	void printMidi();          // MIDI PRINT dragged: the file, handed to the system's drag
+	void say(const juce::String &message);
+	juce::String m_message; // on the status line for a moment
+	juce::uint32 m_messageUntil = 0;
 	bool m_showHelp = false;
 
 	bool m_service = false;                // SERVICE: the panel off

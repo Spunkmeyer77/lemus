@@ -83,7 +83,28 @@ public:
 		bool synced = false; // the host transport is driving the clock
 		bool power = true;
 		double bpm = 120;
+		// TR-6oh6. The pattern playing or, stopped, selected (0-31, group II's from 16), -1 not known
+		int pattern = -1;
+		int chainFirst = -1, chain = 1; // what MIDI PRINT prints: that pattern, or the chain of patterns it is in
+		// PATTERN WRITE and running: the step keys write steps. The selected instrument's
+		// steps, and the pattern's last one
+		bool writing = false;
+		uint16_t written = 0;
+		int last = 15;
 	};
+	// Sets or clears the selected instrument's step (0-15) in the pattern being written, at once (the
+	// firmware looks at its keys only once a step); only while Snapshot::writing.
+	void paintStep(int step, bool on);
+	// MIDI PRINT: a pattern (or `count` in a row, a chain) as it is heard, as a MIDI file: the drums' own notes, accents at velocity 112
+	// (80 without), muted drums left out, a drum with a flam on its flam note.
+	struct MidiPrint {
+		juce::MemoryBlock file;
+		juce::String name; // "TR-6oh6 I-5"
+		int notes = 0;
+	};
+	MidiPrint midiPrint(int pattern, int count = 1) const;
+	static juce::String patternName(int pattern, int count = 1); // "I-5", "II-5-7"
+
 	Snapshot snapshot() const;
 	std::vector<tr606::VoiceBoard::SolverStats> solverStats() const { return m_board.solverStats(); }
 	const tr606::VoiceBoard &board() const { return m_board; }
@@ -136,6 +157,7 @@ public:
 	void applyQuality(); // QUALITY moved: the board built again for it (message thread)
 	uint16_t audible() const;                                     // the drums that MUTE and SOLO let play (kBit*)
 	uint16_t outputsLive() const { return m_outputsLive.load(); } // the drums playing through their own outputs
+	const tr606::Machine &machine() const { return m_machine; } // tools
 	uint32_t hits(tr606::Voice v) const { return m_hits[size_t(v)].load(std::memory_order_relaxed); }
 
 private:
@@ -222,6 +244,15 @@ private:
 		bool down;
 	};
 	juce::SpinLock m_queueLock;
+	struct Paint {
+		int step;
+		bool on;
+	};
+	std::vector<Paint> m_paintQueue; // under m_queueLock
+	int m_selected = -1, m_chainFirst = -1, m_chain = 1;
+	std::array<double, 16> m_ledLit{}; // the part of the last second each step LED was lit
+	double m_ledsMs = 0;              // since the last key
+	int selectedPattern(bool run, bool power, double ms);
 	std::vector<KeyEvent> m_queue;
 
 	mutable juce::SpinLock m_snapLock;

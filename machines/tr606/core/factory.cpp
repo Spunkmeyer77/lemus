@@ -100,6 +100,31 @@ std::vector<Machine::Factory> Machine::factoryRhythms()
 	return out;
 }
 
+Machine::Pattern Machine::pattern(const std::array<uint8_t, kRamNibbles> &ram, int index)
+{
+	Pattern p;
+	const int base = (index & 15) << 4 | (index >> 4 & 1) << 8;
+	for (int s = 0; s < 16; ++s)
+		for (int b = 0; b < 8; ++b)
+			if (ram[size_t((base | s) + (kA9[b] << 9))] & kNibble[b])
+				p.steps[size_t(s)] |= uint16_t(1 << b);
+	for (int k = 0; k < 4; ++k)
+		if (ram[size_t(1024 + (base | 0xe))] == kScaleCode[k])
+			p.scale = k + 1;
+	p.last = ram[size_t(1024 + (base | 0xf))];
+	return p;
+}
+
+void Machine::setStep(int pattern, int step, uint16_t instruments, bool on)
+{
+	const int cell = (pattern & 15) << 4 | (pattern >> 4 & 1) << 8 | (step & 15);
+	for (int b = 0; b < 8; ++b)
+		if (instruments >> b & 1) {
+			auto &n = m_xram[size_t(cell + (kA9[b] << 9))];
+			n = uint8_t(on ? n | kNibble[b] : n & ~kNibble[b]);
+		}
+}
+
 void Machine::writeEmptyPatterns()
 {
 	m_xram.fill(0);

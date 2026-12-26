@@ -90,6 +90,18 @@ public:
 	// TR-6oh6: every pattern and track empty, each pattern at scale 1 with 16 steps, as after CLEAR and
 	// FUNCTION on the unit (all zeros would be a scale the firmware has no code for, and one step).
 	void writeEmptyPatterns();
+	// TR-6oh6: a pattern (0-31, group II's from 16) as the RAM holds it.
+	struct Pattern {
+		int last = 15, scale = 1; // the last step (0-15); 1-4
+		std::array<uint16_t, 16> steps{}; // instrument data in kBit order
+	};
+	static Pattern pattern(const std::array<uint8_t, kRamNibbles> &ram, int index);
+	// Sets or clears instruments (kBit*) at a step in the RAM. The firmware reads each step from there as it
+	// plays and shows it, and changes it there, so it takes this as its own (docs/firmware.md).
+	void setStep(int pattern, int step, uint16_t instruments, bool on);
+	// The pattern whose step the firmware last triggered (0-31), -1 before the first: the steps' RAM
+	// cell it read last before the trigger.
+	int playedPattern() const { return m_playedPattern; }
 	// The board: the battery-backed RAM, then the CPU and the ports' latches.
 	std::vector<uint8_t> saveState() const;
 	bool loadState(const std::vector<uint8_t> &data);
@@ -136,6 +148,7 @@ private:
 	uint16_t m_data = 0;
 	bool m_changed = false;
 	long m_ramWrites = 0;
+	int m_stepsRead = -1, m_playedPattern = -1;
 
 	uint16_t m_ledNow = 0;
 	std::array<float, 16> m_stepOn{}, m_stepLevel{};

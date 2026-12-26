@@ -86,7 +86,7 @@ set_source_files_properties(${TR606_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTORI
 lemus_machine(tr606 instrument)
 # Transistor Labs fork: TR-6oh6, the ro-drums-606 engine with outputs, mutes, solos and flams, and less
 # CPU. Its own company, code and bundle id, so it installs beside Lemus's.
-lemus_plugin(tr606 NAME "TR-6oh6" CODE T6oh VERSION 0.1.1 STAGE beta STANDALONE
+lemus_plugin(tr606 NAME "TR-6oh6" CODE T6oh VERSION 0.1.2 STAGE beta STANDALONE
   COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.tr6oh6" ARTWORK "ro-drums-606"
   DESCRIPTION "Drum machine based on the Lemus TR-606 emulation. Not affiliated with Roland.")
 function(lemus_add_tr606 target)

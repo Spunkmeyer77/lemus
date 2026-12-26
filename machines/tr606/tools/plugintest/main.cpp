@@ -9,13 +9,15 @@
 // notes keep the output finite and bounded.
 //   tr606plugintest [OUT_DIR]     (writes the renders as WAVs when given; TR606_QUICK=1: the stress
 //                                 run cut short)
-//   tr606plugintest --panel OUT.png [SCALE] [running|off] [service [zoomZ,X,Y] [offdefault]] [standalone] [strip]
+//   tr606plugintest --panel OUT.png [SCALE] [running|off] [service [zoomZ,X,Y] [offdefault]] [standalone] [strip] [tip X Y]
 //                                 (draws the hardware view; standalone: as the app shows it)
 //   tr606plugintest --clip OUT.wav I|II KEY[-LAST] PASSES   (a factory rhythm: the site's clips)
 //   tr606plugintest --voices OUT.wav                       (each voice from MIDI, plain then accented)
 #include "HardwareView.h"
 #include "PluginProcessor.h"
 
+#include <tuple>
+#include <set>
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <cmath>
@@ -1121,6 +1123,350 @@ void forkChecks(double rate)
 	}
 }
 
+// TR-6oh6 with the ROM: steps drawn with the mouse, MIDI PRINT, and mutes and flams on the sequencer.
+void drawAndPrint(const juce::MemoryBlock &rom)
+{
+	using namespace tr606;
+	using P = TR606Processor;
+	const double rate = 48000;
+	std::printf("\nTR-6oh6 with the ROM: drawing steps, MIDI PRINT\n");
+	P p(&rom);
+	FakePlayHead ph;
+	p.setPlayHead(&ph);
+	p.prepareToPlay(rate, 512);
+	run(p, ph, 1.5, rate);
+	HardwareView view(p);
+	auto src = juce::Desktop::getInstance().getMainMouseSource();
+	const auto now = juce::Time::getCurrentTime();
+	const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+	auto event = [&](juce::Point<float> at, juce::Point<float> from) {
+		return juce::MouseEvent(src, at, left, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &view, &view, now, from, now, 1, at != from);
+	};
+	std::array<juce::Point<float>, 16> keys;
+	for (const auto &e : HardwareView::elements())
+		if (e.type == "key" && e.label.getIntValue() >= 1 && e.id.contains("step"))
+			keys[size_t(e.id.getTrailingIntValue() - 1)] = e.box.getCentre() * HardwareView::kPxPerMm;
+	// a drag from step a to step b in `ms`, the mouse reporting every `every` ms; 0: a click
+	auto drag = [&](int a, int b, double ms, double every = 16) {
+		const auto from = keys[size_t(a)], to = keys[size_t(b)];
+		view.mouseDown(event(from, from));
+		for (double t = every; t <= ms; t += every) {
+			run(p, ph, every / 1000, rate);
+			view.mouseDrag(event(from + (to - from) * float(t / ms) + juce::Point<float>(0, 25), from));
+		}
+		if (ms > 0)
+			view.mouseDrag(event(to, from));
+		view.mouseUp(event(to, from));
+	};
+	auto written = [&](int pattern, uint16_t bit) {
+		std::array<uint8_t, Machine::kRamNibbles> ram{};
+		const auto v = p.ram();
+		std::copy(v.begin(), v.end(), ram.begin());
+		uint16_t m = 0;
+		const auto pat = Machine::pattern(ram, pattern);
+		for (int k = 0; k < 16; ++k)
+			m |= pat.steps[size_t(k)] & bit ? uint16_t(1 << k) : uint16_t(0);
+		return m;
+	};
+	{
+		const auto from = keys[3], to = keys[9];
+		view.mouseDown(event(from, from));
+		run(p, ph, 0.15, rate);
+		view.mouseDrag(event(to, from));
+		view.mouseUp(event(to, from));
+		run(p, ph, 1.0, rate);
+		check(!p.snapshot().writing && p.snapshot().pattern == 3, "stopped, a step key still selects its pattern (4)");
+	}
+	press(p, ph, P::Step1 + 2, rate);
+	choose(p, P::kModeId, 3);
+	run(p, ph, 0.3, rate);
+	choose(p, P::kInstrumentId, 7); // CH
+	press(p, ph, P::RunStop, rate);
+	run(p, ph, 0.5, rate);
+	check(p.snapshot().writing && p.snapshot().pattern == 2, "PATTERN WRITE, running: writing pattern 3");
+	auto lit = [&](uint16_t want) { // the step LEDs, the firmware's own, for a bar: lit as wanted (the running light aside)
+		std::array<int, 16> on{};
+		for (int t = 0; t < 40; ++t) {
+			run(p, ph, 0.053, rate);
+			for (int k = 0; k < 16; ++k)
+				on[size_t(k)] += p.snapshot().steps[size_t(k)] > 0.4f;
+		}
+		for (int k = 0; k < 16; ++k)
+			if ((on[size_t(k)] > 20) != ((want >> k & 1) != 0))
+				return false;
+		return true;
+	};
+	auto playing = [&](Voice v, int bars) { // hits in so many bars at the tempo
+		const auto a = p.hits(v);
+		run(p, ph, 60.0 / p.snapshot().bpm * 4 * bars, rate);
+		return int(p.hits(v) - a);
+	};
+	for (const double ms : {60.0, 400.0, 1500.0}) {
+		const auto len = juce::String(ms, 0) + " ms";
+		drag(0, 15, ms);
+		run(p, ph, 0.012, rate);
+		check(written(2, kBitCH) == 0xffff, "drawn across all 16 in " + len + ": all written");
+		check(lit(0xffff), "the 606 shows them");
+		const int n = playing(Voice::CH, 2);
+		check(std::abs(n - 32) <= 1, "and plays them (" + juce::String(n) + " hits in two bars)");
+		drag(15, 0, ms);
+		run(p, ph, 0.3, rate);
+		check(written(2, kBitCH) == 0 && lit(0) && playing(Voice::CH, 1) == 0, "drawn back from a lit step: all cleared, dark and silent");
+	}
+	drag(2, 2, 0);
+	drag(4, 9, 200);
+	run(p, ph, 0.1, rate);
+	check(written(2, kBitCH) == 0x3f4 && lit(0x3f4), "a click on 3, a drag 5-10");
+	drag(0, 15, 300); // starts on an empty step, over lit ones
+	run(p, ph, 0.1, rate);
+	check(written(2, kBitCH) == 0xffff, "drawing over lit steps leaves them lit");
+	choose(p, P::kInstrumentId, 1); // BD
+	run(p, ph, 0.2, rate);
+	for (int k : {0, 4, 8, 12})
+		drag(k, k, 0);
+	run(p, ph, 0.1, rate);
+	check(written(2, kBitBD) == 0x1111 && written(2, kBitCH) == 0xffff && written(2, kBitSD) == 0 && lit(0x1111), "four quick clicks on another drum: those steps, the other drums as they were");
+	// the firmware's own writing on top: its keys (the computer's), its TAP, its FUNCTION and CLEAR
+	press(p, ph, P::Step1 + 6, rate, 200);
+	press(p, ph, P::Step1 + 4, rate, 200);
+	check(written(2, kBitBD) == 0x1141 && lit(0x1141), "the 606's own keys on the same drum: 7 in, 5 out, the drawn ones kept");
+	choose(p, P::kInstrumentId, 2); // SD, in the RAM cells BD's are in
+	run(p, ph, 0.2, rate);
+	press(p, ph, P::Step1, rate, 200);
+	check(written(2, kBitSD) == 1 && written(2, kBitBD) == 0x1141, "and on another drum of the same step");
+	p.setKey(P::Function, true);
+	run(p, ph, 0.3, rate);
+	press(p, ph, P::Step1 + 11, rate, 200);
+	p.setKey(P::Function, false);
+	run(p, ph, 0.3, rate);
+	drag(0, 15, 200);
+	run(p, ph, 0.1, rate);
+	check(p.snapshot().last == 11 && (written(2, kBitSD) & 0xf000) == 0, "a pattern of 12 steps: nothing drawn past its end");
+	for (int t = 0; t < 2; ++t) {
+		set(p, "tempo", t ? 1.0f : 0.0f);
+		choose(p, P::kInstrumentId, 3 + t);
+		run(p, ph, 1.0, rate);
+		drag(0, 11, 250);
+		run(p, ph, 0.1, rate);
+		check(written(2, t ? kBitHT : kBitLT) == 0xfff, t ? "at the fastest tempo too" : "at the slowest tempo too");
+	}
+	{
+		juce::MemoryBlock m;
+		p.getStateInformation(m);
+		P again(&rom);
+		again.setStateInformation(m.getData(), int(m.getSize()));
+		check(again.ram() == p.ram(), "saved with the session");
+	}
+	press(p, ph, P::RunStop, rate);
+	run(p, ph, 0.5, rate);
+
+	// ---- MIDI PRINT
+	struct Note {
+		int note, velocity;
+		double beat;
+	};
+	auto read = [](const juce::MemoryBlock &m, double &beats) {
+		juce::MemoryInputStream in(m, false);
+		juce::MidiFile f;
+		std::vector<Note> out;
+		beats = -1;
+		if (!f.readFrom(in) || f.getNumTracks() != 1)
+			return out;
+		for (const auto *e : *f.getTrack(0)) {
+			if (e->message.isNoteOn())
+				out.push_back({e->message.getNoteNumber(), e->message.getVelocity(), e->message.getTimeStamp() / f.getTimeFormat()});
+			if (e->message.isEndOfTrackMetaEvent())
+				beats = e->message.getTimeStamp() / f.getTimeFormat();
+		}
+		return out;
+	};
+	Machine rhythms;
+	rhythms.writeFactoryRhythms();
+	P q(&rom);
+	FakePlayHead qh;
+	q.setPlayHead(&qh);
+	q.setRam({rhythms.ram().begin(), rhythms.ram().end()});
+	q.prepareToPlay(rate, 512);
+	const int notes[kVoices] = {36, 38, 43, 50, 49, 46, 42};
+	{
+		bool ok = true;
+		int n = 0;
+		for (const auto &f : Machine::factoryRhythms()) {
+			double beats = 0;
+			const auto got = read(q.midiPrint(f.group * 16 + f.key).file, beats);
+			const double step = f.scale == 1 ? 0.25 : f.scale == 2 ? 0.125 : f.scale == 3 ? 1.0 / 3 : 1.0 / 6;
+			std::multiset<std::tuple<int, int, int>> want, have;
+			for (size_t s = 0; s < f.steps.size(); ++s)
+				for (int v = 0; v < kVoices; ++v)
+					if (f.steps[s] & bitOf(Voice(v)))
+						want.insert({int(s), notes[v], f.steps[s] & kBitAC ? 112 : 80});
+			for (const auto &g : got)
+				have.insert({int(std::lround(g.beat / step)), g.note, g.velocity});
+			for (const auto &g : got)
+				ok = ok && std::abs(g.beat - std::lround(g.beat / step) * step) < 1e-6;
+			ok = ok && want == have && std::abs(beats - double(f.steps.size()) * step) < 1e-6;
+			n += int(got.size());
+		}
+		check(ok, "MIDI PRINT: the 32 sample rhythms, note for note (" + juce::String(n) + "), at their scales, accents and lengths");
+	}
+	auto select = [&](int first, int last) {
+		q.setKey(P::Step1 + first, true);
+		run(q, qh, 0.12, rate);
+		if (last != first)
+			press(q, qh, P::Step1 + last, rate);
+		q.setKey(P::Step1 + first, false);
+		run(q, qh, 1.2, rate);
+	};
+	run(q, qh, 1.5, rate);
+	auto shown = [&](int first, int count) { return q.snapshot().chainFirst == first && q.snapshot().chain == count; };
+	{
+		bool one = shown(0, 1), chain = true;
+		for (int k : {4, 15, 7}) {
+			select(k, k);
+			one = one && shown(k, 1);
+		}
+		check(one, "stopped, it prints the pattern selected");
+		for (const auto &[a, b] : {std::pair{0, 1}, {4, 6}, {8, 11}, {13, 15}}) {
+			select(a, b);
+			for (int t = 0; t < 12; ++t) { // whatever the flashing
+				run(q, qh, 0.11, rate);
+				chain = chain && shown(a, b - a + 1);
+			}
+		}
+		check(chain, "a chain selected: the whole chain");
+		press(q, qh, P::RunStop, rate);
+		bool still = true;
+		run(q, qh, 1.0, rate);
+		for (int t = 0; t < 60; ++t) {
+			run(q, qh, 0.21, rate);
+			still = still && shown(13, 3);
+		}
+		check(still, "and while the chain plays");
+		press(q, qh, P::RunStop, rate);
+		double beats = 0;
+		const auto print = q.midiPrint(13, 3);
+		read(print.file, beats);
+		check(print.name == "TR-6oh6 I-14-16" && std::abs(beats - 3 * 16 * 0.125) < 1e-6, "its clip is " + print.name + ", " + juce::String(beats, 2) + " beats long");
+		press(q, qh, P::Group, rate);
+		run(q, qh, 1.2, rate);
+		select(2, 2);
+		check(shown(18, 1), "PATTERN GROUP II");
+		choose(q, P::kModeId, 3);
+		select(5, 5);
+		check(shown(21, 1), "PATTERN WRITE, stopped");
+		choose(q, P::kModeId, 2);
+		press(q, qh, P::Group, rate);
+		run(q, qh, 1.0, rate);
+		select(4, 4);
+	}
+	{
+		// I-5, DISCO: what's heard
+		set(q, P::kMuteIds[6], 1.0f);
+		q.params().getParameter(P::kFlamIds[1])->setValueNotifyingHost(1.0f);
+		q.params().getParameter(P::kFlamIds[0])->setValueNotifyingHost(0.5f);
+		double beats = 0;
+		const auto got = read(q.midiPrint(4).file, beats);
+		bool ok = !got.empty();
+		int plain = 0, flams = 0;
+		for (const auto &g : got) {
+			ok = ok && g.note != 42 && g.note != 66 && g.note != 38 && (g.note != 60 || g.velocity == 112) && (g.note != 36 || g.velocity == 80);
+			plain += g.note == 36;
+			flams += g.note == 60;
+		}
+		check(ok && plain == 1 && flams == 2, "as heard: a muted drum left out, FLAM ALL's drum on its flam note, FLAM AC's on it where accented");
+		// the clip against the sequencer: the same hits, by the drums' lamps
+		auto hits = [&](P &x) {
+			std::array<uint32_t, kVoices> h{};
+			for (int v = 0; v < kVoices; ++v)
+				h[size_t(v)] = x.hits(Voice(v));
+			return h;
+		};
+		set(q, "sync", 1.0f);
+		qh.bpm = 120;
+		qh.ppq = 0;
+		qh.playing = true;
+		const auto a = hits(q);
+		run(q, qh, 3.97, rate); // two bars
+		qh.playing = false;
+		run(q, qh, 0.3, rate);
+		const auto b = hits(q);
+		set(q, "sync", 0.0f);
+		std::array<uint32_t, kVoices> want{};
+		for (const auto &g : got)
+			for (int v = 0; v < kVoices; ++v)
+				want[size_t(v)] += g.note == notes[v] || g.note == notes[v] + 24 ? 2u : 0u;
+		bool same = true;
+		juce::String text;
+		for (int v = 0; v < kVoices; ++v) {
+			same = same && b[size_t(v)] - a[size_t(v)] == want[size_t(v)];
+			text << " " << int(b[size_t(v)] - a[size_t(v)]) << "/" << int(want[size_t(v)]);
+		}
+		check(same, "the sequencer with the same mutes and flams plays as many hits (two bars, sequencer/clip:" + text + ")");
+		HardwareView v(q);
+		const auto file = v.writePrint();
+		check(file.existsAsFile() && file.getFileName() == "TR-6oh6 I-5.mid" && HardwareView::printFolder().getNumberOfChildFiles(juce::File::findFiles) == 1,
+		      "the file to drag: " + file.getFileName() + ", one at a time");
+		HardwareView::printFolder().deleteRecursively();
+		for (auto *id : P::kMuteIds)
+			set(q, id, 1.0f);
+		check(v.writePrint() == juce::File(), "nothing to play: no file");
+	}
+}
+
+// HELP: off until clicked, kept for the next instance.
+void helpChecks(double rate)
+{
+	using namespace tr606;
+	std::printf("\nHELP\n");
+	const auto keep = HardwareView::settingsFile;
+	HardwareView::settingsFile = juce::File::createTempFile("settings");
+	TR606Processor p(nullptr);
+	p.prepareToPlay(rate, 256);
+	auto src = juce::Desktop::getInstance().getMainMouseSource();
+	const auto now = juce::Time::getCurrentTime();
+	auto at = [&](HardwareView &v, juce::Point<float> q, bool click) {
+		const juce::MouseEvent e(src, q, juce::ModifierKeys(click ? juce::ModifierKeys::leftButtonModifier : 0), 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &v, &v, now, q, now, 1, false);
+		if (click) {
+			v.mouseDown(e);
+			v.mouseUp(e);
+		} else {
+			v.mouseMove(e);
+		}
+	};
+	auto shot = [](HardwareView &v) { return v.createComponentSnapshot(v.getLocalBounds(), false, 0.5f); };
+	auto differs = [](const juce::Image &a, const juce::Image &b, int x0, int y0, int x1, int y1) {
+		for (int y = y0; y < y1; ++y)
+			for (int x = x0; x < x1; ++x)
+				if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+					return true;
+		return false;
+	};
+	juce::Point<float> knob;
+	for (const auto &e : HardwareView::elements())
+		if (e.param == "bd_level")
+			knob = e.centre * HardwareView::kPxPerMm;
+	{
+		HardwareView v(p);
+		check(!v.helpOn(), "off at first");
+		const int x = int(knob.x / 2), y = int(knob.y / 2);
+		const auto still = shot(v);
+		at(v, knob, false);
+		const auto off = shot(v);
+		check(!differs(still, off, x - 80, y + 42, x + 80, y + 56), "off: no window under the knob the mouse is on");
+		at(v, v.barPill("HELP").getCentre(), true);
+		at(v, knob, false);
+		check(v.helpOn() && differs(still, shot(v), x - 80, y + 20, x + 80, y + 56), "on: there it is");
+	}
+	{
+		HardwareView v(p);
+		check(v.helpOn(), "the next one opens with it on");
+		at(v, v.barPill("HELP").getCentre(), true);
+	}
+	check(!HardwareView(p).helpOn(), "and off again");
+	HardwareView::settingsFile.deleteFile();
+	HardwareView::settingsFile = keep;
+}
+
 int panel(int argc, char **argv)
 {
 	juce::ScopedJuceInitialiser_GUI gui;
@@ -1176,7 +1522,7 @@ int panel(int argc, char **argv)
 		}
 	if (off)
 		p.setPower(false);
-	run(p, ph, 0.1, 48000);
+	run(p, ph, 1.5, 48000);
 	{
 		juce::AudioBuffer<float> b(p.getTotalNumOutputChannels(), 512);
 		juce::MidiBuffer none;
@@ -1190,6 +1536,22 @@ int panel(int argc, char **argv)
 	}
 	tr606::HardwareView view(p);
 	view.setSize(tr606::HardwareView::kWidth, tr606::HardwareView::kHeight);
+	for (int i = 3; i + 2 < argc; ++i)
+		if (std::string(argv[i]) == "tip") { // TR-6oh6: HELP on, the mouse at x y
+			auto src = juce::Desktop::getInstance().getMainMouseSource();
+			const auto now = juce::Time::getCurrentTime();
+			auto send = [&](juce::Component &c, juce::Point<float> q, int mods) {
+				const juce::MouseEvent e(src, q, juce::ModifierKeys(mods), 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, q, now, 1, false);
+				mods ? c.mouseDown(e) : c.mouseMove(e);
+			};
+			tr606::HardwareView::settingsFile = juce::File::createTempFile("settings");
+			if (!view.helpOn())
+				send(view, view.barPill("HELP").getCentre(), juce::ModifierKeys::leftButtonModifier);
+			const juce::Point<float> at(float(std::atof(argv[i + 1])), float(std::atof(argv[i + 2])));
+			auto *strip = view.getChildComponent(0);
+			strip->getBounds().toFloat().contains(at) ? send(*strip, at - strip->getPosition().toFloat(), 0) : send(view, at, 0);
+			tr606::HardwareView::settingsFile.deleteFile();
+		}
 	if (service) {
 		view.showService(true);
 		if (zoom > 1)
@@ -1338,6 +1700,13 @@ int main(int argc, char **argv)
 	if (dir != juce::File())
 		dir.createDirectory();
 	const double rate = 48000;
+	if (std::getenv("TR606_FORK")) { // the fork's own checks alone
+		if (const auto rom = loadRom(); rom.getSize() == 2048)
+			drawAndPrint(rom);
+		helpChecks(rate);
+		std::printf("%d failures\n", g_failures);
+		return g_failures;
+	}
 	voiceMode(rate, dir);
 	sleepWake(rate);
 	const auto rom = loadRom();
@@ -1345,11 +1714,13 @@ int main(int argc, char **argv)
 		sequencer(rom, rate, dir);
 		tracks(rom);
 		factory(rom);
+		drawAndPrint(rom);
 	}
 	else
 		std::printf("\n(no ROM at %s: the sequencer checks skipped)\n", TR606_ROM_PATH);
 	serviceChecks(rate);
 	standaloneChecks(rate);
+	helpChecks(rate);
 	forkChecks(rate);
 	stress(rate);
 	std::printf("\n%s: %d failure%s\n", g_failures ? "FAILED" : "passed", g_failures, g_failures == 1 ? "" : "s");

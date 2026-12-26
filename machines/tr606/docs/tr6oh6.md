@@ -29,6 +29,27 @@ TRACK/INSTRUMENT and MODE take a click on a printed label, its number or its dot
 wheel, no dragging, no stepping from the knob (SERVICE, which has no labels, keeps its clicks and drags). On an instrument's label
 shift-click mutes the drum and command-click (ctrl on Windows) solos it; a frame round the label shows it.
 
+## Drawing steps
+
+In PATTERN WRITE with the pattern running, press a step key and drag along the row: each step crossed
+takes what the first one did (on, or off when it was lit) for the selected drum. The firmware reads its
+keys about once a step, too seldom for a drag, so the drawn steps go straight into the pattern RAM
+(`Machine::setStep`), where the firmware finds them for the LEDs and the drums. Every other key goes
+through the firmware as before.
+
+## MIDI PRINT
+
+Drag the button onto a MIDI track: the selected pattern, or chain, as a .mid file (`midiPrint`), one
+pass, 480 PPQ, at its scale. It prints what sounds: muted drums (or those outside a solo) are left out, and a flammed
+hit is the flam note, two octaves up. Accented steps have velocity 112, the others 80. The selection is read from the step LEDs
+(`selectedPattern`): over the last second a steady one is lit all the time, a flashing one half of it, the running light a
+sixteenth.
+
+## HELP
+
+The little windows under the mouse, off until HELP is clicked; the choice is kept for every instance
+(`Transistor Labs/TR-6oh6.settings`). A knob being turned shows its value either way.
+
 ## Memory
 
 A new instance's 32 patterns and 8 tracks are empty, each pattern at scale 1 with 16 steps

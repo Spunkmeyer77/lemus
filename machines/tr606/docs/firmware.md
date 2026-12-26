@@ -86,7 +86,11 @@ Pattern data — verified by writing each instrument on its own:
   before it rises and returns PE to its idle value 0.16 ms after it falls. Between steps PE idles at
   0xC (the CY and HT lines high) and PF bursts briefly during RAM reads, with the trigger low.
 - Key presses need about 100 ms: shorter taps can be missed (the firmware scans the matrix
-  between its other work).
+  between its other work). Running, it reads the step keys about once a step (30-135 ms), and a key
+  must be seen up before it counts again.
+- Steps written into the pattern RAM from outside while it runs are shown and played like its own.
+- Step LEDs: the selected pattern's flashes; a chain is a contiguous run in one block of four, the one
+  playing flashing, the others steady. Running, a light also crosses the row a step at a time.
 
 ## Tracks, D.C./D.S. and FUNCTION — verified
 

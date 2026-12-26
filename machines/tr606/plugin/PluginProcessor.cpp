@@ -120,6 +120,7 @@ TR606Processor::TR606Processor(const juce::MemoryBlock *rom, lemus::Artwork artw
 	m_machine.powerOn();
 	m_board.setCalibration(tr606::unitCalibration());
 	m_queue.reserve(64);
+	m_paintQueue.reserve(64);
 	m_uiNotes.reserve(16);
 }
 
@@ -211,6 +212,103 @@ void TR606Processor::setKey(int key, bool down)
 {
 	const juce::SpinLock::ScopedLockType lock(m_queueLock);
 	m_queue.push_back({key, down});
+}
+
+void TR606Processor::paintStep(int step, bool on)
+{
+	const juce::SpinLock::ScopedLockType lock(m_queueLock);
+	m_paintQueue.push_back({juce::jlimit(0, 15, step), on});
+}
+
+juce::String TR606Processor::patternName(int pattern, int count)
+{
+	if (pattern < 0)
+		return {};
+	const int n = (pattern & 15) + 1;
+	return (pattern < 16 ? "I-" : "II-") + juce::String(n) + (count > 1 ? "-" + juce::String(n + count - 1) : juce::String());
+}
+
+// Running, the pattern the firmware plays. Stopped in a pattern mode, the one whose step LED flashes.
+// A chain (stopped, or in PATTERN PLAY) has its patterns' LEDs lit, two to four in a row in a block of
+// four, the first one or the one playing flashing (checked with the ROM: tr606plugintest).
+int TR606Processor::selectedPattern(bool run, bool power, double ms)
+{
+	if (!m_romOk || !power)
+		return m_selected;
+	const int mode = int(m_mode->load());
+	const bool shown = (mode == 2 || (mode == 3 && !run)) && !m_machine.key(tr606::Machine::Key::Bar); // the LEDs show patterns
+	// How much of the last while (since the last key at most) each LED was lit: a steady one all of it, a
+	// flashing one half, the light that runs across while the pattern plays a sixteenth.
+	m_ledsMs = shown ? m_ledsMs + ms : 0;
+	int first = -1, last = -1, count = 0;
+	for (int k = 0; k < 16; ++k) {
+		auto &lit = m_ledLit[size_t(k)];
+		lit = shown ? lit + ((m_machine.stepLed(k) > 0.4f ? 1.0 : 0.0) - lit) * ms / std::min(m_ledsMs, 1000.0) : 0.0;
+		if (lit > 0.25) {
+			first = first < 0 ? k : first;
+			last = k;
+			++count;
+		}
+	}
+	const bool row = m_ledsMs > 650 && count > 0 && last - first == count - 1 && first / 4 == last / 4;
+	const int group = m_machine.groupLed(1) > 0.5f ? 16 : 0;
+	if (run) {
+		if (m_machine.playedPattern() >= 0)
+			m_selected = m_machine.playedPattern();
+	} else if (row) {
+		if (count == 1 || (m_selected & 16) != group || (m_selected & 15) < first || (m_selected & 15) > last)
+			m_selected = first | group;
+	}
+	const int at = m_selected - group;
+	const bool chain = shown && row && count > 1 && at >= first && at <= last;
+	if (chain || !shown || row) {
+		m_chainFirst = chain ? first | group : m_selected;
+		m_chain = chain ? count : 1;
+	}
+	return m_selected;
+}
+
+TR606Processor::MidiPrint TR606Processor::midiPrint(int pattern, int count) const
+{
+	MidiPrint out;
+	if (pattern < 0 || pattern + count > 32)
+		return out;
+	const auto ram = [&] {
+		const juce::ScopedLock sl(getCallbackLock());
+		return m_machine.ram();
+	}();
+	constexpr int kQuarter = 480;
+	const int notes[tr606::kVoices] = {36, 38, 43, 50, 49, 46, 42};
+	const uint16_t heard = audible();
+	out.name = "TR-6oh6 " + patternName(pattern, count);
+	juce::MidiMessageSequence track;
+	track.addEvent(juce::MidiMessage::textMetaEvent(3, out.name), 0);
+	int at = 0;
+	for (int c = 0; c < count; ++c) {
+		const auto p = tr606::Machine::pattern(ram, pattern + c);
+		const int step = kQuarter / (p.scale == 1 ? 4 : p.scale == 2 ? 8 : p.scale == 3 ? 3 : 6);
+		for (int s = 0; s <= p.last; ++s, at += step) {
+			const uint16_t bits = p.steps[size_t(s)];
+			const bool accent = (bits & tr606::kBitAC) != 0;
+			for (int v = 0; v < tr606::kVoices; ++v) {
+				if (!(bits & heard & tr606::bitOf(tr606::Voice(v))))
+					continue;
+				const int flam = int(m_flam[size_t(v)]->load() + 0.5f);
+				const int note = notes[v] + (flam == 2 || (flam == 1 && accent) ? kFlamNotes : 0);
+				track.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8(accent ? 112 : 80)), at);
+				track.addEvent(juce::MidiMessage::noteOff(1, note), at + step / 2);
+				++out.notes;
+			}
+		}
+	}
+	track.sort();
+	track.addEvent(juce::MidiMessage::endOfTrack(), at); // the whole length, the last step's rest too
+	juce::MidiFile f;
+	f.setTicksPerQuarterNote(kQuarter);
+	f.addTrack(track);
+	juce::MemoryOutputStream mo(out.file, false);
+	f.writeTo(mo, 0);
+	return out;
 }
 
 void TR606Processor::setRam(const std::vector<uint8_t> &ram)
@@ -361,6 +459,8 @@ void TR606Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 	{
 		const juce::SpinLock::ScopedLockType lock(m_queueLock);
 		for (const auto &e : m_queue) {
+			if (e.key != Tap)
+				m_ledsMs = 0; // the LEDs from here on
 			using K = tr606::Machine::Key;
 			if (e.key >= Step1 && e.key < Step1 + 16)
 				m_machine.setStepKey(e.key - Step1, e.down);
@@ -379,6 +479,22 @@ void TR606Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 	}
 	applyPanelSwitches();
 	const bool run = synced || m_runFF;
+	const double blockMs = 1000.0 * n / m_rate;
+	const int pattern = selectedPattern(run, power, blockMs);
+	const bool writing = m_romOk && power && run && int(m_mode->load()) == 3 && m_machine.playedPattern() >= 0;
+	static constexpr uint16_t kPositions[8] = {tr606::kBitAC, tr606::kBitBD, tr606::kBitSD, tr606::kBitLT,
+	                                           tr606::kBitHT, tr606::kBitCY, tr606::kBitOH, tr606::kBitCH};
+	const uint16_t instrument = kPositions[m_machine.instrument()];
+	{ // the steps drawn with the mouse
+		const juce::SpinLock::ScopedLockType lock(m_queueLock);
+		if (writing && !m_paintQueue.empty()) {
+			const int last = tr606::Machine::pattern(m_machine.ram(), pattern).last;
+			for (const auto &q : m_paintQueue)
+				if (q.step <= last)
+					m_machine.setStep(pattern, q.step, instrument, q.on);
+		}
+		m_paintQueue.clear();
+	}
 	{
 		const juce::SpinLock::ScopedLockType lock(m_uiNoteLock);
 		if (power)
@@ -579,6 +695,17 @@ void TR606Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 	s.power = power;
 	s.synced = synced;
 	s.bpm = bpm;
+	s.pattern = pattern;
+	s.chainFirst = m_chainFirst;
+	s.chain = m_chain;
+	s.writing = writing;
+	if (writing) {
+		const auto p = tr606::Machine::pattern(m_machine.ram(), pattern);
+		s.last = p.last;
+		for (int k = 0; k < 16; ++k)
+			if (p.steps[size_t(k)] & instrument)
+				s.written |= uint16_t(1 << k);
+	}
 	const juce::SpinLock::ScopedLockType lock(m_snapLock);
 	m_snap = s;
 }

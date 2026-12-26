@@ -19,6 +19,13 @@ HEAD = 38 * mm
 
 # newest first
 VERSIONS = [
+    ('0.1.2 beta', [
+        'Draw steps: in PATTERN WRITE with the pattern running, hold the mouse button and drag along the step keys. '
+        'Every step you cross turns on. Start on a lit step to erase instead.',
+        'MIDI PRINT: drag this button onto a MIDI track to get the selected pattern, or chain, as a MIDI clip. It prints '
+        'what you hear: muted drums are left out and flams are kept as flam notes.',
+        'HELP turns the small help windows under the mouse on and off. They are off by default, and the choice is remembered.',
+    ]),
     ('0.1.1 beta', [
         'TRACK/INSTRUMENT and MODE change only when you click a label. The mouse wheel and dragging no longer move them.',
         'Shift-click an instrument label to mute that drum, Cmd-click (Ctrl-click on Windows) to solo it. '

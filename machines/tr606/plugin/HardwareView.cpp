@@ -354,6 +354,79 @@ juce::Rectangle<float> HardwareView::switchLabel(const Element &sw, int k)
 	return it != areas.end() && k >= 0 && k < int(it->second.size()) ? it->second[size_t(k)] : juce::Rectangle<float>();
 }
 
+juce::File HardwareView::settingsFile;
+
+namespace {
+std::unique_ptr<juce::PropertiesFile> tipSettings()
+{
+	juce::PropertiesFile::Options o;
+	o.applicationName = "TR-6oh6";
+	o.filenameSuffix = ".settings";
+	o.folderName = "Transistor Labs";
+	o.osxLibrarySubFolder = "Application Support";
+	return HardwareView::settingsFile != juce::File() ? std::make_unique<juce::PropertiesFile>(HardwareView::settingsFile, o)
+	                                                  : std::make_unique<juce::PropertiesFile>(o);
+}
+} // namespace
+
+juce::Rectangle<float> HardwareView::barPill(const char *name) const { return m_bar[juce::String(name) == "HELP" ? m_barTips : m_barPrint]; }
+
+int HardwareView::stepAt(float x) const
+{
+	int best = -1;
+	float bestD = 1e9f;
+	for (const auto &e : elements())
+		if (const int k = e.type == "key" ? keyOf(e) : -1; k >= 0 && k < 16)
+			if (const float d = std::abs(e.box.getCentreX() * kPxPerMm - x); d < bestD)
+				bestD = d, best = k;
+	return best;
+}
+
+void HardwareView::paintTo(int step)
+{
+	const int by = step > m_paintStep ? 1 : -1;
+	while (m_paintStep != step) { // the ones a quick mouse jumped over too
+		m_paintStep += by;
+		m_proc.paintStep(m_paintStep, m_paintOn);
+	}
+}
+
+void HardwareView::say(const juce::String &message)
+{
+	m_message = message;
+	m_messageUntil = juce::Time::getMillisecondCounter() + 4000;
+}
+
+juce::File HardwareView::printFolder() { return juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("TR-6oh6 MIDI PRINT"); }
+
+juce::File HardwareView::writePrint()
+{
+	const auto s = m_proc.snapshot();
+	const auto print = m_proc.midiPrint(s.chainFirst, s.chain);
+	if (print.notes == 0)
+		return {};
+	const auto folder = printFolder();
+	folder.deleteRecursively(); // the one before: nothing piles up
+	folder.createDirectory();
+	const auto file = folder.getChildFile(print.name + ".mid");
+	return file.replaceWithData(print.file.getData(), print.file.getSize()) ? file : juce::File();
+}
+
+void HardwareView::printMidi()
+{
+	const auto s = m_proc.snapshot();
+	if (s.chainFirst < 0) {
+		say(m_proc.romLoaded() ? "MIDI PRINT: SELECT A PATTERN FIRST" : "MIDI PRINT NEEDS THE ROM");
+		return;
+	}
+	const auto file = writePrint();
+	if (file == juce::File()) {
+		say("MIDI PRINT: PATTERN " + TR606Processor::patternName(s.chainFirst, s.chain) + " HAS NOTHING TO PLAY");
+		return;
+	}
+	juce::DragAndDropContainer::performExternalDragDropOfFiles({file.getFullPathName()}, false, this);
+}
+
 HardwareView::HardwareView(TR606Processor &p) : m_proc(p), m_strip(p)
 {
 	m_strip.setBounds(0, kPanelHeight, kWidth, kStripHeight);
@@ -374,6 +447,9 @@ HardwareView::HardwareView(TR606Processor &p) : m_proc(p), m_strip(p)
 	if (!TR606Processor::standaloneApp()) // the app has no transport to follow
 		m_barSync = m_bar.add(lemus::panel::Bar::kSync, "OFF: the 606's own clock. HOST: run from the DAW's transport (DIN sync)");
 	m_barService = m_bar.add(lemus::panel::Bar::kService);
+	m_barPrint = m_bar.add(150, "Drag onto a MIDI track: the pattern as a clip, as it sounds (mutes, solos and flams included)");
+	m_barTips = m_bar.add(70, "These little windows, on or off");
+	m_tips = tipSettings()->getBoolValue("help", false);
 	m_svc = p.service();
 	m_snap = p.snapshot();
 	startTimerHz(30);
@@ -565,10 +641,11 @@ void HardwareView::timerCallback()
 			led(s.run, m_snap.run, e);
 		}
 	}
+	const bool printChanged = s.chainFirst != m_snap.chainFirst || s.chain != m_snap.chain;
 	m_snap = s;
 	juce::String status, voices;
 	barTexts(status, voices);
-	const bool bar = status != m_shownStatus || voices != m_shownVoices;
+	const bool bar = status != m_shownStatus || voices != m_shownVoices || printChanged;
 	m_shownStatus = status;
 	m_shownVoices = voices;
 	m_shownAny = true;
@@ -788,6 +865,23 @@ void HardwareView::drawRotary(juce::Graphics &g, const Element &e, int position,
 	barKnob(g, e.v, e.centre, angle, hover);
 }
 
+// The strip's and the bar's tips, drawn here so that they can stand over the panel and the strip.
+void HardwareView::paintOverChildren(juce::Graphics &g)
+{
+	juce::Rectangle<float> at;
+	const auto tip = m_tips && !m_showHelp ? m_strip.tip(at) : juce::String();
+	if (tip.isNotEmpty())
+		lemus::panel::drawTooltip(g, tip, {at.getCentreX(), float(kPanelHeight) + at.getY() - 26}, getLocalBounds().toFloat(), kMono);
+	const int item = m_hover.kind == HitKind::BarSync      ? m_barSync
+	              : m_hover.kind == HitKind::BarService ? m_barService
+	              : m_hover.kind == HitKind::BarHelp    ? lemus::panel::Bar::kHelp
+	              : m_hover.kind == HitKind::BarPrint   ? m_barPrint
+	              : m_hover.kind == HitKind::BarTips    ? m_barTips
+	                                                    : -1;
+	if (m_tips && item != -1 && m_drag.kind == HitKind::None && !m_showHelp)
+		lemus::panel::drawBarTip(g, m_bar, item, getLocalBounds().toFloat(), kMono);
+}
+
 // Over the printed labels: the one under the mouse, and a frame round a muted (red) or soloed
 // (orange) drum's.
 void HardwareView::drawSwitchLabels(juce::Graphics &g, const Element &e, int hover)
@@ -924,6 +1018,8 @@ void HardwareView::barTexts(juce::String &status, juce::String &voices) const
 	const auto held = m_held.latchedNames([](int el) { return elements()[size_t(el)].label.replace("\n", " "); });
 	if (!held.isEmpty())
 		status = panel::heldStatus(held);
+	else if (m_message.isNotEmpty() && juce::Time::getMillisecondCounter() < m_messageUntil)
+		status = m_message;
 	static const char *names[tr606::kSections] = {"BD ", "SD ", "TOM", "CY ", "HH "};
 	voices = {};
 	for (int k = 0; k < tr606::kSections; ++k)
@@ -938,6 +1034,12 @@ void HardwareView::drawBar(juce::Graphics &g)
 	if (m_barSync >= 0)
 		panel::drawPill(g, m_bar[m_barSync], sync ? "SYNC: HOST" : "SYNC: OFF", sync, m_hover.kind == HitKind::BarSync, kMono);
 	panel::drawPill(g, m_bar[m_barService], "SERVICE", m_service, m_hover.kind == HitKind::BarService, kMono);
+	{
+		const auto name = TR606Processor::patternName(m_snap.chainFirst, m_snap.chain);
+		panel::drawPill(g, m_bar[m_barPrint], name.isEmpty() ? juce::String("MIDI PRINT") : "MIDI PRINT " + name, m_drag.kind == HitKind::BarPrint,
+		                m_hover.kind == HitKind::BarPrint, kMono);
+	}
+	panel::drawPill(g, m_bar[m_barTips], "HELP", m_tips, m_hover.kind == HitKind::BarTips, kMono);
 	const bool dot = offDefault();
 	if (dot) { // a trimmer off the factory's trim
 		const auto r = m_bar[m_barService];
@@ -957,12 +1059,6 @@ void HardwareView::drawBar(juce::Graphics &g)
 	panel::drawStatus(g, m_bar.status(voicesX - 6), status, kMono, heldAny ? panel::col::accent : panel::col::status);
 	g.setColour(panel::col::accent);
 	g.drawText(voices.trimEnd(), juce::Rectangle<float>(voicesX, float(kBarTop), kVoicesW, float(kBarHeight)), juce::Justification::centredRight);
-	const int tip = m_hover.kind == HitKind::BarSync      ? m_barSync
-	              : m_hover.kind == HitKind::BarService ? m_barService
-	              : m_hover.kind == HitKind::BarHelp    ? panel::Bar::kHelp
-	                                                    : -1;
-	if (tip != -1 && m_drag.kind == HitKind::None && !m_showHelp)
-		panel::drawBarTip(g, m_bar, tip, getLocalBounds().toFloat(), kMono);
 }
 
 void HardwareView::drawHelp(juce::Graphics &g)
@@ -986,6 +1082,8 @@ void HardwareView::drawHelp(juce::Graphics &g)
 #else
 	                           "Shift-click an instrument's label mutes the drum, Ctrl-click solos it.",
 #endif
+	                           "PATTERN WRITE, running: drag across the step keys to draw steps; from a lit one, to clear them.",
+	                           "Drag MIDI PRINT onto a MIDI track for the pattern (or chain) as a clip. HELP: the tips under the mouse.",
 	                           "VOLUME fully anticlockwise is POWER SW OFF: the 606 off, its LEDs dark. Turn it up to switch on.",
 	                           "MIDI notes play the voices directly (36 BD, 38 SD, 43 LT, 50 HT, 49 CY, 46 OH, 42 CH):",
 	                           "velocity 100 and up accents; two octaves higher (60, 62, 67, 74, 73, 70, 66) plays a flam.",
@@ -1000,11 +1098,11 @@ void HardwareView::drawHelp(juce::Graphics &g)
 void HardwareView::drawTooltip(juce::Graphics &g)
 {
 	const Hit &h = m_drag.kind != HitKind::None ? m_drag : m_hover;
-	if (h.index < 0 || h.kind == HitKind::Key || m_showHelp)
+	if (h.index < 0 || h.kind == HitKind::Key || m_showHelp || (!m_tips && m_drag.kind == HitKind::None))
 		return;
 	const auto &e = elements()[size_t(h.index)];
 	if (h.kind == HitKind::SwitchLabel) {
-		if (e.param == "instrument" && h.position > 0) {
+		if (m_tips && e.param == "instrument" && h.position > 0) {
 			const auto r = switchLabel(e, h.position) * kPxPerMm;
 #if JUCE_MAC
 			const char *tip = "Click: select   Shift: mute   Cmd: solo";
@@ -1053,7 +1151,7 @@ void HardwareView::paint(juce::Graphics &g)
 			else if (e.type == "slide_switch")
 				drawSlide(g, e, slidePosition(e), hover);
 			else if (e.type == "key")
-				drawKey(g, e, m_held.down(int(i)), hover);
+				drawKey(g, e, m_held.down(int(i)) || (m_painting && keyOf(e) == m_paintStep), hover && !m_painting);
 		}
 		for (const auto &e : all)
 			if (e.type == "led")
@@ -1076,6 +1174,8 @@ HardwareView::Hit HardwareView::hitAt(juce::Point<float> px) const
 		return i == lemus::panel::Bar::kHelp ? Hit{HitKind::BarHelp, -1}
 		     : i >= 0 && i == m_barSync     ? Hit{HitKind::BarSync, -1}
 		     : i == m_barService            ? Hit{HitKind::BarService, -1}
+		     : i == m_barPrint              ? Hit{HitKind::BarPrint, -1}
+		     : i == m_barTips               ? Hit{HitKind::BarTips, -1}
 		                                    : Hit{};
 	}
 	if (m_service)
@@ -1132,6 +1232,13 @@ void HardwareView::mouseDown(const juce::MouseEvent &e)
 	if (h.kind == HitKind::BarSync) {
 		setParamValue("sync", paramValue("sync") > 0.5f ? 0.0f : 1.0f);
 		m_drag = {};
+	} else if (h.kind == HitKind::BarTips) {
+		m_tips = !m_tips;
+		auto s = tipSettings();
+		s->setValue("help", m_tips);
+		s->saveIfNeeded();
+		m_drag = {};
+	} else if (h.kind == HitKind::BarPrint) { // dragged from here (mouseDrag)
 	} else if (h.kind == HitKind::BarService) {
 		showService(!m_service);
 		m_drag = {};
@@ -1179,7 +1286,18 @@ void HardwareView::mouseDown(const juce::MouseEvent &e)
 		} else if (h.kind == HitKind::Key) {
 			// A right-click (ctrl-click) latches it, for PATTERN CLEAR or FUNCTION with a step key;
 			// RUN/STOP acts on the press, so it doesn't latch.
-			if (keyOf(el) < 0 || !m_held.mouseDown(h.index, e.mods, keyOf(el) != TR606Processor::RunStop))
+			const auto s = m_proc.snapshot();
+			const int k = keyOf(el);
+			using P = TR606Processor;
+			bool withKey = false; // FUNCTION, CLEAR or PATTERN GROUP held: the 606's own two-key functions
+			for (size_t i = 0; i < elements().size(); ++i)
+				withKey = withKey || (keyOf(elements()[i]) >= P::Clear && m_held.down(int(i)));
+			if (k >= 0 && k < 16 && s.writing && !withKey && !e.mods.isPopupMenu() && !m_held.down(h.index)) {
+				m_painting = true;
+				m_paintOn = !(s.written >> k & 1);
+				m_paintStep = k;
+				m_proc.paintStep(k, m_paintOn);
+			} else if (keyOf(el) < 0 || !m_held.mouseDown(h.index, e.mods, keyOf(el) != TR606Processor::RunStop))
 				m_drag = {};
 		}
 	}
@@ -1190,6 +1308,18 @@ void HardwareView::mouseDrag(const juce::MouseEvent &e)
 {
 	if (m_service && (m_panning || m_drag.kind == HitKind::TrimRow || m_drag.kind == HitKind::Trimmer)) {
 		serviceDrag(e);
+		return;
+	}
+	if (m_painting) {
+		if (const int k = stepAt(e.position.x); k >= 0)
+			paintTo(k);
+		repaint();
+		return;
+	}
+	if (m_drag.kind == HitKind::BarPrint && e.position.getDistanceFrom(m_dragStart) > 5) {
+		m_drag = {}; // the system has the mouse from here
+		printMidi();
+		repaint();
 		return;
 	}
 	if (m_drag.index < 0)
@@ -1217,7 +1347,12 @@ void HardwareView::mouseUp(const juce::MouseEvent &e)
 		repaint();
 		return;
 	}
-	if (m_drag.kind == HitKind::Key) {
+	if (m_painting) {
+		m_painting = false;
+		m_paintStep = -1;
+	} else if (m_drag.kind == HitKind::BarPrint) {
+		say("DRAG MIDI PRINT ONTO A MIDI TRACK");
+	} else if (m_drag.kind == HitKind::Key) {
 		m_held.mouseUp(m_drag.index);
 	} else if (m_drag.kind == HitKind::Knob) {
 		if (auto *p = m_proc.params().getParameter(elements()[size_t(m_drag.index)].param))

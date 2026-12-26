@@ -1,7 +1,7 @@
 # Roland TR-606 Drumatix
 
-**This branch is TR-6oh6, Transistor Labs' fork:** an output, a mute, a solo and a flam for every drum, and
-less CPU ([docs/tr6oh6.md](docs/tr6oh6.md)). The rest of this page is Lemus's, on the emulation itself.
+**This branch is TR-6oh6, Transistor Labs' fork:** an output, a mute, a solo and a flam for every drum,
+steps drawn with the mouse, patterns dragged out as MIDI clips, and less CPU ([docs/tr6oh6.md](docs/tr6oh6.md)). The rest of this page is Lemus's, on the emulation itself.
 
 Emulation of the Roland TR-606 Drumatix: machine `tr606` in Lemus, the instruments host, and its
 own plugin, **ro-drums-606** (AU, VST3 and a standalone app; plugin code `R606`).

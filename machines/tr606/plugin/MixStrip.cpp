@@ -129,6 +129,12 @@ juce::String MixStrip::tipFor(const Hit &h) const
 	return {};
 }
 
+juce::String MixStrip::tip(juce::Rectangle<float> &at) const
+{
+	at = m_hover.voice >= 0 ? buttonArea(m_hover.voice, m_hover.button) : m_hover.knob ? knobArea() : m_hover.quality ? qualityArea() : logoArea();
+	return m_turning ? juce::String() : tipFor(m_hover);
+}
+
 void MixStrip::refresh()
 {
 	for (int v = 0; v < kVoices; ++v) {
@@ -238,15 +244,14 @@ void MixStrip::mouseMove(const juce::MouseEvent &e)
 	if (h == m_hover)
 		return;
 	m_hover = h;
-	setTooltip(tipFor(h));
 	setMouseCursor(h.logo ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-	repaint();
+	getParentComponent() != nullptr ? getParentComponent()->repaint() : repaint(); // its tip stands over the panel
 }
 
 void MixStrip::mouseExit(const juce::MouseEvent &)
 {
 	m_hover = {};
-	repaint();
+	getParentComponent() != nullptr ? getParentComponent()->repaint() : repaint();
 }
 
 void MixStrip::mouseDown(const juce::MouseEvent &e)

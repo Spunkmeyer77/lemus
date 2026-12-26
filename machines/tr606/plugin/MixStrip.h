@@ -11,11 +11,12 @@
 
 namespace tr606 {
 
-class MixStrip : public juce::Component, public juce::SettableTooltipClient {
+class MixStrip : public juce::Component {
 public:
 	static constexpr int kWidth = 1200, kHeight = 128;
 
 	explicit MixStrip(TR606Processor &);
+	juce::String tip(juce::Rectangle<float> &at) const; // for what the mouse is on, and where that is; empty: none
 	void refresh(); // the panel's timer: repaints what changed (the drums' lamps)
 
 	void paint(juce::Graphics &) override;
