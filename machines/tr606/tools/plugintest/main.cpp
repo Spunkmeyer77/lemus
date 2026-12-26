@@ -1090,16 +1090,16 @@ int panel(int argc, char **argv)
 			using P = TR606Processor;
 			for (const char *id : {P::kMuteIds[3], P::kOutIds[0], P::kOutIds[1], P::kFlamIds[4]})
 				set(p, id, 1.0f);
-			set(p, P::kFlamIds[1], 0.5f);
+			set(p, P::kFlamIds[1], 2.0f);
 		}
 	if (off)
 		p.setPower(false);
+	run(p, ph, 0.1, 48000);
 	{
 		juce::AudioBuffer<float> b(p.getTotalNumOutputChannels(), 512);
 		juce::MidiBuffer none;
 		p.processBlock(b, none);
 	}
-	run(p, ph, 0.1, 48000);
 	if (standalone) { // a state from a DAW with SYNC on, loaded in the app
 		set(p, "sync", 1.0f);
 		juce::MemoryBlock b;
