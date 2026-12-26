@@ -19,6 +19,12 @@ HEAD = 38 * mm
 
 # newest first
 VERSIONS = [
+    ('0.1.1 beta', [
+        'A new TR-6oh6 opens with all its patterns and tracks empty. Projects keep the patterns they were saved with. '
+        'State > Reset also empties the memory.',
+        'TR-6oh6 can have its own panel artwork: TR-6oh6-maker, TR-6oh6-name, TR-6oh6-model and TR-6oh6-tagline '
+        '(.svg or .png) in the ROM folder. A place without one uses the ro-drums-606 file.',
+    ]),
     ('0.1.0 beta', [
         'First version, made from the Lemus ro-drums-606 0.1.4 emulation.',
         'OUT: every drum can have its own output, at the same level as in the mix.',
