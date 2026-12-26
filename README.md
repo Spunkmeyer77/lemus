@@ -7,7 +7,7 @@ for Mac and Windows.
 |---|---|---|---|
 | **[UNIT 1000](#unit-1000)** | The Oberheim Matrix-1000 with a full editor | 1.1.5 | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/unit1000-v1.1.5/UNIT-1000-1.1.5-Windows-Setup.exe) |
 | **[UNIT XP](#unit-xp)** | The Oberheim Xpander with a full editor | 0.1.2 beta | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/unitxp-v0.1.2-beta/UNIT-XP-0.1.2-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/unitxp-v0.1.2-beta/UNIT-XP-0.1.2-Windows-Setup.exe) |
-| **[TR-6oh6](#tr-6oh6)** | The Roland TR-606 with an output, a mute, a solo and a flam for every drum | 0.1.0 beta | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.0/TR-6oh6-0.1.0-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.0/TR-6oh6-0.1.0-Windows-Setup.exe) |
+| **[TR-6oh6](#tr-6oh6)** | The Roland TR-606 with an output, a mute, a solo and a flam for every drum | 0.1.1 beta | [Mac](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-macOS.pkg) · [Windows](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-Windows-Setup.exe) |
 
 All three run the machine's own original software on the [Lemus](https://lemusdev.org) emulation. **You need
 your own ROM files** (TR-6oh6 plays from MIDI without one): see [The ROM files](#the-rom-files) before you download.
@@ -69,21 +69,21 @@ This one is a beta, so save your work often and please report anything odd.
 The TR-606 Drumatix with its original sequencer, and what the real one never had.
 
 - **Outputs:** send any drum to its own track in your DAW, at the same level as in the mix
-- **Mute and solo** for every drum
+- **Mute and solo** for every drum, on its keys or by shift- or Cmd-clicking its label (Ctrl on Windows)
 - **Flam** for every drum, on accented steps or on every hit, with an adjustable time
 - **ECO mode:** about 42 % less CPU work than ro-drums-606 on a busy pattern. HD runs at the full rate
 - Free, and installs beside ro-drums-606
 
 This one is a beta. Without the ROM it plays from MIDI, with no sequencer.
 
-**Download TR-6oh6 0.1.0 beta**
+**Download TR-6oh6 0.1.1 beta**
 
 | | Installer | Plugin only |
 |---|---|---|
-| **Mac** | [TR-6oh6-0.1.0-macOS.pkg](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.0/TR-6oh6-0.1.0-macOS.pkg) | [Audio Unit](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.0/TR-6oh6-0.1.0-macOS-AU.zip) · [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.0/TR-6oh6-0.1.0-macOS-VST3.zip) |
-| **Windows** | [TR-6oh6-0.1.0-Windows-Setup.exe](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.0/TR-6oh6-0.1.0-Windows-Setup.exe) | [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.0/TR-6oh6-0.1.0-Windows-VST3.zip) |
+| **Mac** | [TR-6oh6-0.1.1-macOS.pkg](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-macOS.pkg) | [Audio Unit](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-macOS-AU.zip) · [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-macOS-VST3.zip) |
+| **Windows** | [TR-6oh6-0.1.1-Windows-Setup.exe](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-Windows-Setup.exe) | [VST3](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6-0.1.1-Windows-VST3.zip) |
 
-[Update history (PDF)](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.0/TR-6oh6.0.1.0.Update.History.pdf) ·
+[Update history (PDF)](https://github.com/Spunkmeyer77/lemus/releases/download/tr6oh6-v0.1.1/TR-6oh6.0.1.1.Update.History.pdf) ·
 [Source code](https://github.com/Spunkmeyer77/lemus/tree/tr6oh6)
 
 ## The ROM files
@@ -95,7 +95,7 @@ make no sound, and TR-6oh6 has no sequencer. The files are found by their conten
 |---|---|---|
 | **UNIT 1000** | Operating system 1.11 (32 KB) and the patch ROM (64 KB) | Factory patches 000-199 (SysEx) |
 | **UNIT XP** | Main software 1.2 (four ROMs, 8 KB each) and voice software 1.4 (two ROMs, 8 KB each) | The 100 factory patches (SysEx) |
-| **TR-6oh6** | None: the drums play from MIDI | The sequencer's program, `d650c-128.ic4` (2 KB), the same file as for ro-drums-606 |
+| **TR-6oh6** | None: the drums play from MIDI | The sequencer's program, `d650c-128.ic4` (2 KB), the same file as for ro-drums-606. Panel logos: `TR-6oh6-maker`, `-name`, `-model`, `-tagline` (.svg or .png) |
 
 Put them in this folder, then reload the plugin:
 
