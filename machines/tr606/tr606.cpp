@@ -26,7 +26,9 @@ const MachineInfo &tr606()
 		 16.0f, "ro-drums-606"},
 		[](const RomSet &roms) {
 			return std::make_unique<TR606Processor>(roms.find("d650c-128.ic4"), Artwork::load(roms, tr606().artwork));
-		}};
+		},
+		// each drum's own output (TR-6oh6)
+		{std::begin(TR606Processor::kOutNames), std::end(TR606Processor::kOutNames)}};
 	return info;
 }
 

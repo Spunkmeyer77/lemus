@@ -328,8 +328,10 @@ const std::vector<HardwareView::Element> &HardwareView::elements()
 	return list;
 }
 
-HardwareView::HardwareView(TR606Processor &p) : m_proc(p)
+HardwareView::HardwareView(TR606Processor &p) : m_proc(p), m_strip(p)
 {
+	m_strip.setBounds(0, kPanelHeight, kWidth, kStripHeight);
+	addAndMakeVisible(m_strip);
 	setSize(kWidth, kHeight);
 	setWantsKeyboardFocus(true);
 	setOpaque(true);
@@ -497,6 +499,7 @@ void HardwareView::timerCallback()
 	// Repaint only what changed, so an open window at rest draws nothing (it drew the whole panel 30
 	// times a second: GitHub #9). An LED (past 1/32 of full, or its glow) and the bar on their own;
 	// the whole view when POWER, the ROM, a parameter or SERVICE's trimmers change.
+	m_strip.refresh();
 	auto s = m_proc.snapshot();
 	const auto svc = m_proc.service();
 	// SERVICE's settings as the processor has them (a session loaded, Reset), unless being dragged
@@ -552,7 +555,7 @@ void HardwareView::timerCallback()
 		for (const auto &r : leds)
 			repaint(r);
 	if (bar)
-		repaint(0, kPanelHeight, kWidth, kBarHeight);
+		repaint(0, kBarTop, kWidth, kBarHeight);
 }
 
 juce::Point<float> HardwareView::mmAt(juce::Point<float> px) const
@@ -740,6 +743,17 @@ void HardwareView::drawKnob(juce::Graphics &g, const Element &e, float value, bo
 	chromeKnob(g, e.v, e.centre, juce::degreesToRadians(-150.0f + 300.0f * value), hover);
 }
 
+void HardwareView::drawSmallKnob(juce::Graphics &g, juce::Point<float> centre, float diameter, float value, bool hover)
+{
+	for (const auto &e : elements())
+		if (e.type == "knob" && e.param == "bd_level") {
+			juce::Graphics::ScopedSaveState s(g);
+			g.addTransform(juce::AffineTransform::scale(diameter / num(e.v["collar_d"], 16)).translated(centre));
+			chromeKnob(g, e.v, {}, juce::degreesToRadians(-150.0f + 300.0f * value), hover);
+			return;
+		}
+}
+
 void HardwareView::drawRotary(juce::Graphics &g, const Element &e, int position, bool hover)
 {
 	float angle = 0;
@@ -892,7 +906,7 @@ void HardwareView::drawBar(juce::Graphics &g)
 	const float voicesX = m_bar.help().getX() - 12 - kVoicesW;
 	panel::drawStatus(g, m_bar.status(voicesX - 6), status, kMono, heldAny ? panel::col::accent : panel::col::status);
 	g.setColour(panel::col::accent);
-	g.drawText(voices.trimEnd(), juce::Rectangle<float>(voicesX, float(kPanelHeight), kVoicesW, float(kBarHeight)), juce::Justification::centredRight);
+	g.drawText(voices.trimEnd(), juce::Rectangle<float>(voicesX, float(kBarTop), kVoicesW, float(kBarHeight)), juce::Justification::centredRight);
 	const int tip = m_hover.kind == HitKind::BarSync      ? m_barSync
 	              : m_hover.kind == HitKind::BarService ? m_barService
 	              : m_hover.kind == HitKind::BarHelp    ? panel::Bar::kHelp
@@ -919,7 +933,7 @@ void HardwareView::drawHelp(juce::Graphics &g)
 	                           "Drag the levels, TEMPO and VOLUME like knobs; click or drag the rotary switches and SCALE.",
 	                           "VOLUME fully anticlockwise is POWER SW OFF: the 606 off, its LEDs dark. Turn it up to switch on.",
 	                           "MIDI notes play the voices directly (36 BD, 38 SD, 43 LT, 50 HT, 49 CY, 46 OH, 42 CH):",
-	                           "velocity 100 and up accents.",
+	                           "velocity 100 and up accents; two octaves higher (60, 62, 67, 74, 73, 70, 66) plays a flam.",
 	                           TR606Processor::standaloneApp() ? "The app has no DAW transport, so the 606 runs on its own TEMPO."
 	                                                           : "SYNC: HOST runs the sequencer from the DAW transport (DIN sync: run + 24 ppqn clock).",
 	                           "SERVICE: the panel off. Wheel or pinch zooms, drag moves the boards; drag a trimmer on its board",
@@ -988,7 +1002,9 @@ void HardwareView::paint(juce::Graphics &g)
 
 HardwareView::Hit HardwareView::hitAt(juce::Point<float> px) const
 {
-	if (px.y >= float(kPanelHeight)) {
+	if (px.y >= float(kPanelHeight) && px.y < float(kBarTop))
+		return {}; // the strip's
+	if (px.y >= float(kBarTop)) {
 		const int i = m_bar.hit(px);
 		return i == lemus::panel::Bar::kHelp ? Hit{HitKind::BarHelp, -1}
 		     : i >= 0 && i == m_barSync     ? Hit{HitKind::BarSync, -1}

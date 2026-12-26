@@ -58,6 +58,11 @@ constexpr double kWindupMargin = 2.5, kWindupSoft = 0.05, kWindupG = 1e-5;
 // stale factorisation (cpu round 5: busy 5 % fewer instructions, every render within -111 dBFS).
 // Factoring afresh on a step's first iteration too saves iterations but costs more than they do.
 const int kPlainPorts = std::getenv("TR606_PLAIN") ? std::atoi(std::getenv("TR606_PLAIN")) : 16;
+// Tr6oh6: the same bound for an op-amp's input stage, in volts at its open-loop output: its feedback
+// divides that error by the loop's gain (20 to 60 dB over the audio band), so it may be larger.
+const double kSlewTolerance = std::getenv("TR606_SLEWTOL") ? std::atof(std::getenv("TR606_SLEWTOL")) : 1e-3;
+// Tr6oh6: the last Newton step taken by the devices' tangents (newtonT); 0: never, as Lemus.
+const double kTangent = std::getenv("TR606_TANGENT") ? std::atof(std::getenv("TR606_TANGENT")) : 25;
 const double kChordRatio = std::getenv("TR606_CHORD") ? std::atof(std::getenv("TR606_CHORD")) : 0.1;
 
 std::string lower(std::string s)
@@ -449,6 +454,16 @@ void toColumns(const double *src, int rows, int cols, int stride, ColMat &dst)
 	for (int r = 0; r < rows; ++r)
 		for (int k = 0; k < cols; ++k)
 			dst(r, k) = src[size_t(r) * size_t(stride) + size_t(k)];
+}
+
+// tanh, by its series for the small arguments an op-amp's input stage works at (the next term is
+// under 1e-12 of the result there).
+inline double smallTanh(double x)
+{
+	const double y = x * x;
+	if (y > 0.0036)
+		return std::tanh(x);
+	return x * (1 + y * (-1.0 / 3 + y * (2.0 / 15 + y * (-17.0 / 315 + y * (62.0 / 2835)))));
 }
 
 // exp() that grows linearly past a bound, so a wild Newton step can't overflow.
@@ -1722,7 +1737,7 @@ void Circuit::deviceCurrents(const double *v, double *i, double *jac) const
 		}
 		if (m.type == Netlist::Model::Slew) {
 			// An op-amp's input stage: imax tanh(v / (r imax)) into its pole
-			const double th = std::tanh(v[p] * m.gm / m.is);
+			const double th = smallTanh(v[p] * m.gm / m.is);
 			i[p] = m.is * th;
 			jac[p * m_np + p] = m.gm * (1 - th * th);
 			continue;
@@ -2106,6 +2121,34 @@ template <int NP> bool Circuit::newtonT(Level &L, const double *p, double *v, do
 			deviceCurrents(v, i, m_jac.data());
 			m_stats.worstResidual = std::max(m_stats.worstResidual, stepMax);
 			return true;
+		}
+		// Tr6oh6: a step from a fresh factorisation leaves an error of second order in it. A junction's
+		// current is an exponential in v / (n V_T), so past its tangent lies half the step squared over
+		// n V_T; what that moves the ports by is of the same size. Once that is well inside the
+		// tolerance the step is the answer: the currents follow from the devices' slopes, without
+		// evaluating every device again only to be told so.
+		if (kTangent > 0 && fresh && it > 0) {
+			double big = 0;
+			for (int a = 0; a < np; ++a) {
+				if (m_portVt[size_t(a)] > 0) // a junction; the others are linear or as gentle over so small a step
+					big = std::max(big, std::abs(r[a]));
+			}
+			big = std::max(big, stepMax);
+			if (big * big * kTangent < m_tolerance) {
+				for (const auto &d : m_devices) {
+					const int k0 = d.port, n = d.ports;
+					for (int a = k0; a < k0 + n; ++a) {
+						const double *g = m_jac.data() + size_t(a) * size_t(np);
+						double di = 0;
+						for (int c = k0; c < k0 + n; ++c)
+							di += g[c] * r[c];
+						i[a] += di;
+					}
+				}
+				for (int a = 0; a < np; ++a)
+					v[a] += r[a];
+				return true;
+			}
 		}
 		auto openCollector = [&](int a) { // approach the rail geometrically
 			const double vnew = v[a] + r[a];
@@ -2528,7 +2571,7 @@ bool Circuit::linearize()
 			// linear while tanh's departure, (r imax) x^3 / 3 port volts, is within the tolerance
 			// in the port's weight (1000)
 			const double range = m.is / m.gm;
-			const double lim = range * std::cbrt(3 * kLinTolerance / (1000 * range));
+			const double lim = range * std::cbrt(3 * kSlewTolerance / (1000 * range));
 			if (std::abs(v0[p]) >= lim) {
 				if (kLinDebug)
 					std::fprintf(stderr, "linear %s: op-amp at port %d slewing\n", m_name.c_str(), p);

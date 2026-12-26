@@ -40,6 +40,12 @@ float tempoRotation(double bpm)
 }
 } // namespace
 
+const char *const TR606Processor::kMuteIds[] = {"mute_bd", "mute_sd", "mute_lt", "mute_ht", "mute_cy", "mute_oh", "mute_ch"};
+const char *const TR606Processor::kSoloIds[] = {"solo_bd", "solo_sd", "solo_lt", "solo_ht", "solo_cy", "solo_oh", "solo_ch"};
+const char *const TR606Processor::kFlamIds[] = {"flam_bd", "flam_sd", "flam_lt", "flam_ht", "flam_cy", "flam_oh", "flam_ch"};
+const char *const TR606Processor::kOutIds[] = {"out_bd", "out_sd", "out_lt", "out_ht", "out_cy", "out_oh", "out_ch"};
+const char *const TR606Processor::kOutNames[] = {"1 BD", "2 SD", "3 LT", "4 HT", "5 CY", "6 OH", "7 CH"};
+
 juce::AudioProcessorValueTreeState::ParameterLayout TR606Processor::createLayout()
 {
 	using namespace juce;
@@ -63,11 +69,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout TR606Processor::createLayout
 		StringArray{"1 AC", "2 BD", "3 SD", "4 LT", "5 HT", "6 CY", "7 OH", "8 CH"}, 0));
 	p.push_back(std::make_unique<AudioParameterChoice>(ParameterID{kScaleId, 1}, "Scale", StringArray{"1", "2", "3", "4"}, 0));
 	p.push_back(std::make_unique<AudioParameterBool>(ParameterID{"sync", 1}, "Sync to Host", false));
+	// TR-6oh6
+	for (int v = 0; v < tr606::kVoices; ++v) {
+		const juce::String n = juce::String(kOutNames[v]).substring(2) + " ";
+		p.push_back(std::make_unique<AudioParameterBool>(ParameterID{kMuteIds[v], 1}, n + "Mute", false));
+		p.push_back(std::make_unique<AudioParameterBool>(ParameterID{kSoloIds[v], 1}, n + "Solo", false));
+		p.push_back(std::make_unique<AudioParameterChoice>(ParameterID{kFlamIds[v], 1}, n + "Flam", StringArray{"Off", "Accents", "All"}, 0));
+		p.push_back(std::make_unique<AudioParameterBool>(ParameterID{kOutIds[v], 1}, n + "Own Output", false));
+	}
+	p.push_back(std::make_unique<AudioParameterFloat>(
+		ParameterID{kFlamTimeId, 1}, "Flam Time", NormalisableRange<float>(8.0f, 50.0f, 0.0f), 22.0f,
+		AudioParameterFloatAttributes()
+			.withStringFromValueFunction([](float v, int) { return String(v, 1) + " ms"; })
+			.withValueFromStringFunction([number](const String &t) { return jlimit(8.0f, 50.0f, number(t)); })));
+	p.push_back(std::make_unique<AudioParameterChoice>(ParameterID{kQualityId, 1}, "Quality", StringArray{"Eco", "HD"}, 0,
+	                                                   AudioParameterChoiceAttributes().withAutomatable(false)));
 	return {p.begin(), p.end()};
 }
 
 TR606Processor::TR606Processor(const juce::MemoryBlock *rom, lemus::Artwork artwork)
-	: AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+	: AudioProcessor([] {
+		  auto b = BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true);
+		  for (const char *n : kOutNames)
+			  b = b.withOutput(n, juce::AudioChannelSet::mono(), false);
+		  return b;
+	  }()),
 	  m_params(*this, nullptr, "TR606", createLayout()), m_artwork(std::move(artwork))
 {
 	auto get = [this](const char *id) { return m_params.getRawParameterValue(id); };
@@ -79,6 +105,16 @@ TR606Processor::TR606Processor(const juce::MemoryBlock *rom, lemus::Artwork artw
 	m_scale = get(kScaleId);
 	m_sync = get("sync");
 	m_volume = get("volume");
+	m_flamTime = get(kFlamTimeId);
+	m_quality = get(kQualityId);
+	for (int v = 0; v < tr606::kVoices; ++v) {
+		m_mute[size_t(v)] = get(kMuteIds[v]);
+		m_solo[size_t(v)] = get(kSoloIds[v]);
+		m_flam[size_t(v)] = get(kFlamIds[v]);
+		m_out[size_t(v)] = get(kOutIds[v]);
+	}
+	m_params.addParameterListener(kQualityId, this);
+	m_board.setEco(wantsEco());
 	m_romOk = rom != nullptr && m_machine.setRom(static_cast<const uint8_t *>(rom->getData()), rom->getSize());
 	m_machine.writeFactoryRhythms(); // a new instance holds the sample rhythms; a session's own RAM replaces them
 	m_machine.powerOn();
@@ -87,10 +123,53 @@ TR606Processor::TR606Processor(const juce::MemoryBlock *rom, lemus::Artwork artw
 	m_uiNotes.reserve(16);
 }
 
+TR606Processor::~TR606Processor()
+{
+	m_params.removeParameterListener(kQualityId, this);
+	cancelPendingUpdate();
+}
+
 bool TR606Processor::isBusesLayoutSupported(const BusesLayout &layouts) const
 {
 	const auto out = layouts.getMainOutputChannelSet();
-	return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+	if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
+		return false;
+	for (int b = 1; b < layouts.outputBuses.size(); ++b) {
+		const auto &set = layouts.outputBuses.getReference(b);
+		if (!set.isDisabled() && set != juce::AudioChannelSet::mono() && set != juce::AudioChannelSet::stereo())
+			return false;
+	}
+	return true;
+}
+
+uint16_t TR606Processor::audible() const
+{
+	uint16_t muted = 0, soloed = 0;
+	for (int v = 0; v < tr606::kVoices; ++v) {
+		if (m_mute[size_t(v)]->load() > 0.5f)
+			muted |= tr606::bitOf(tr606::Voice(v));
+		if (m_solo[size_t(v)]->load() > 0.5f)
+			soloed |= tr606::bitOf(tr606::Voice(v));
+	}
+	constexpr uint16_t all = (1u << tr606::kVoices) - 1;
+	return uint16_t((soloed ? soloed : all) & ~muted);
+}
+
+// QUALITY moved: a board for it, built and settled here (it takes a moment) while the old one plays
+// on, then put in its place between two blocks.
+void TR606Processor::applyQuality()
+{
+	if (m_board.eco() == wantsEco())
+		return;
+	tr606::VoiceBoard next;
+	next.setEco(wantsEco());
+	next.setControls(currentControls());
+	next.setOutputs(m_board.outputs());
+	next.prepare(m_rate);
+	next.setCalibration(calibrationFor(service()));
+	const juce::ScopedLock sl(getCallbackLock());
+	std::swap(m_board, next);
+	m_asleep = false;
 }
 
 void TR606Processor::prepareToPlay(double sampleRate, int samplesPerBlock)
@@ -98,7 +177,11 @@ void TR606Processor::prepareToPlay(double sampleRate, int samplesPerBlock)
 	m_rate = sampleRate;
 	m_lastControls = currentControls();
 	m_board.setControls(m_lastControls);
+	m_board.setEco(wantsEco());
 	m_board.prepare(sampleRate);
+	m_trigWas = false;
+	m_flamWait = m_flamPulse = 0;
+	m_flamNext = m_flamBits = m_midiFlam = 0;
 	m_asleep = false;
 	m_midiPulse = 0;
 	m_midiBits = 0;
@@ -165,13 +248,18 @@ uint16_t TR606Processor::noteVoice(int note)
 void TR606Processor::handleMidi(const juce::MidiMessage &m)
 {
 	if (m.isNoteOn()) {
-		const uint16_t bit = noteVoice(m.getNoteNumber());
+		uint16_t bit = noteVoice(m.getNoteNumber());
+		const bool flam = bit == 0;
+		if (flam) // two octaves up: the drum with a flam
+			bit = m.getNoteNumber() >= 36 + kFlamNotes ? noteVoice(m.getNoteNumber() - kFlamNotes) : uint16_t(0);
 		if (bit == 0)
 			return;
 		// notes in the same sample share one trigger, as voices on one step do
 		if (m_midiPulse < int(kTriggerSeconds * m_rate) - 1)
-			m_midiBits = 0;
+			m_midiBits = m_midiFlam = 0;
 		m_midiBits |= bit;
+		if (flam)
+			m_midiFlam |= bit;
 		if (m.getVelocity() >= kAccentVelocity)
 			m_midiBits |= tr606::kBitAC;
 		m_midiPulse = std::max(1, int(kTriggerSeconds * m_rate));
@@ -219,6 +307,7 @@ void TR606Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 		m_runFF = false;
 		m_midiPulse = 0;
 		m_midiBits = 0;
+		m_flamWait = m_flamPulse = 0;
 		m_board.setLines(false, 0);
 	}
 	m_wasPowered = power;
@@ -299,6 +388,42 @@ void TR606Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 	}
 
 	auto *out = buffer.getWritePointer(0);
+	// the drums' own outputs: OUT on, and that output on in the host
+	std::array<float *, tr606::kVoices> own{}, ownAt{};
+	{
+		uint16_t live = 0;
+		for (int v = 0; v < tr606::kVoices; ++v)
+			if (auto *bus = getBus(false, 1 + v); bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() > 0
+			    && getChannelIndexInProcessBlockBuffer(false, 1 + v, 0) < channels) {
+				own[size_t(v)] = getBusBuffer(buffer, false, 1 + v).getWritePointer(0);
+				if (m_out[size_t(v)]->load() > 0.5f)
+					live |= tr606::bitOf(tr606::Voice(v));
+			}
+		if (live != m_board.outputs()) {
+			m_board.setOutputs(live);
+			m_asleep = false;
+		}
+		m_outputsLive = live;
+	}
+	const auto renderTo = [&](int from, int to) {
+		if (m_asleep) {
+			juce::FloatVectorOperations::clear(out + from, to - from);
+			for (auto *o : own)
+				if (o != nullptr)
+					juce::FloatVectorOperations::clear(o + from, to - from);
+			return;
+		}
+		for (size_t v = 0; v < own.size(); ++v)
+			ownAt[v] = own[v] != nullptr ? own[v] + from : nullptr;
+		m_board.render(out + from, to - from, m_tclk.data() + from, ownAt.data());
+	};
+	const uint16_t heard = uint16_t(audible() | tr606::kBitAC);
+	uint16_t flamAll = 0, flamAccent = 0;
+	for (int v = 0; v < tr606::kVoices; ++v) {
+		const int f = int(m_flam[size_t(v)]->load() + 0.5f);
+		(f == 2 ? flamAll : flamAccent) |= f > 0 ? tr606::bitOf(tr606::Voice(v)) : uint16_t(0);
+	}
+	const int flamSamples = std::max(1, int(double(m_flamTime->load()) * 0.001 * m_rate)), pulseSamples = std::max(1, int(kTriggerSeconds * m_rate));
 	auto midiIt = midi.cbegin();
 	int done = 0;
 	uint16_t lastData = 0xffff;
@@ -380,15 +505,34 @@ void TR606Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 		if (m_midiPulse > 0) {
 			data = uint16_t(m_midiBits | (trig ? data : 0));
 			trig = true;
-			if (--m_midiPulse == 0)
-				m_midiBits = 0;
+		}
+		if (trig)
+			data &= heard;
+		if (trig && !m_trigWas) { // a hit: the lamps, and a flam's second one to come
+			for (int v = 0; v < tr606::kVoices; ++v)
+				if (data & (1u << v))
+					m_hits[size_t(v)].fetch_add(1, std::memory_order_relaxed);
+			uint16_t flam = uint16_t(data & (flamAll | (data & tr606::kBitAC ? flamAccent : 0) | (m_midiPulse > 0 ? m_midiFlam : 0)));
+			if (flam != 0) {
+				m_flamNext = uint16_t(flam | (data & tr606::kBitAC));
+				m_flamWait = flamSamples;
+			}
+		}
+		m_trigWas = trig;
+		if (m_midiPulse > 0 && --m_midiPulse == 0)
+			m_midiBits = m_midiFlam = 0;
+		if (m_flamWait > 0 && --m_flamWait == 0 && power) {
+			m_flamBits = uint16_t(m_flamNext & heard);
+			m_flamPulse = pulseSamples;
+		}
+		if (m_flamPulse > 0) {
+			data = uint16_t(m_flamBits | (trig ? data : 0));
+			trig = true;
+			--m_flamPulse;
 		}
 		if (data != lastData || trig != lastTrig) {
 			if (i > done) {
-				if (!m_asleep)
-					m_board.render(out + done, i - done, m_tclk.data() + done);
-				else
-					juce::FloatVectorOperations::clear(out + done, i - done);
+				renderTo(done, i);
 				done = i;
 			}
 			m_board.setLines(trig, data);
@@ -398,25 +542,30 @@ void TR606Processor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 			lastTrig = trig;
 		}
 	}
-	if (n > done) {
-		if (!m_asleep)
-			m_board.render(out + done, n - done, m_tclk.data() + done);
-		else
-			juce::FloatVectorOperations::clear(out + done, n - done);
-	}
+	if (n > done)
+		renderTo(done, n);
 	m_samples += n;
 	if (!power || m_outGain < 1.0f) {
 		const float target = power ? 1.0f : 0.0f, stepGain = float(1.0 / (0.005 * m_rate));
 		for (int i = 0; i < n; ++i) {
 			m_outGain = target > m_outGain ? std::min(target, m_outGain + stepGain) : std::max(target, m_outGain - stepGain);
 			out[i] *= m_outGain;
+			for (auto *o : own)
+				if (o != nullptr)
+					o[i] *= m_outGain;
 		}
 	}
 	// Sleep once nothing on the board is running.
-	if (!m_asleep && m_midiPulse == 0 && !lastTrig && m_board.asleep())
+	if (!m_asleep && m_midiPulse == 0 && m_flamWait == 0 && m_flamPulse == 0 && !lastTrig && m_board.asleep())
 		m_asleep = true;
-	for (int ch = 1; ch < channels; ++ch)
+	const int mainChannels = getBus(false, 0) != nullptr ? getBus(false, 0)->getNumberOfChannels() : channels;
+	for (int ch = 1; ch < std::min(mainChannels, channels); ++ch)
 		buffer.copyFrom(ch, 0, buffer, 0, 0, n);
+	for (int v = 0; v < tr606::kVoices; ++v) // an output the host has as stereo: the same on both sides
+		if (own[size_t(v)] != nullptr && getBus(false, 1 + v)->getNumberOfChannels() > 1) {
+			auto b = getBusBuffer(buffer, false, 1 + v);
+			b.copyFrom(1, 0, b, 0, 0, n);
+		}
 
 	Snapshot s;
 	for (int k = 0; k < 16; ++k)

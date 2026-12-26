@@ -23,6 +23,11 @@ const bool kProfile = std::getenv("TR606_PROFILE") != nullptr;
 constexpr int kEdgeSubsteps = 8;
 constexpr int kEdgeBackwardEuler = 8;
 
+// TR-6oh6, ECO: what the metal voices lose at half the rate, fitted to HD's spectra (docs/tr6oh6.md).
+const double kEcoShelfHz = std::getenv("TR606_SHELFHZ") ? std::atof(std::getenv("TR606_SHELFHZ")) : 11000;
+const double kEcoShelfDb = std::getenv("TR606_SHELFDB") ? std::atof(std::getenv("TR606_SHELFDB")) : 1.9;
+constexpr double kEcoShelfQ = 0.6;
+
 // The CPU board's logic level (+B) on the data lines and the trigger port.
 constexpr double kLogicHigh = 6.0;
 
@@ -512,9 +517,130 @@ struct VoiceBoard::Impl {
 	int delayPos = 0;
 	std::array<double, kSections> jackOut{};
 
-	void stepGroup(double *s, bool mixToo, float *work)
+	// ---- TR-6oh6: ECO's shelf on the cymbal and the hats, and the drums' own outputs (voiceboard.h)
+	struct Shelf {
+		double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+		double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+		void design(double hz, double db, double q, double rate)
+		{
+			const double A = std::pow(10.0, db / 40), w = 2 * 3.14159265358979323846 * hz / rate, cw = std::cos(w);
+			const double al = std::sin(w) / (2 * q), r = 2 * std::sqrt(A) * al;
+			const double a0 = (A + 1) - (A - 1) * cw + r;
+			b0 = A * ((A + 1) + (A - 1) * cw + r) / a0;
+			b1 = -2 * A * ((A - 1) + (A + 1) * cw) / a0;
+			b2 = A * ((A + 1) + (A - 1) * cw - r) / a0;
+			a1 = 2 * ((A - 1) - (A + 1) * cw) / a0;
+			a2 = ((A + 1) - (A - 1) * cw - r) / a0;
+		}
+		void reset(double x) { x1 = x2 = y1 = y2 = x; } // unity at DC
+		double process(double x)
+		{
+			const double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+			x2 = x1;
+			x1 = x;
+			y2 = y1;
+			y1 = y;
+			return y;
+		}
+	};
+	bool shelved = false;
+	std::array<Shelf, kSections> shelf;
+	struct Own {
+		Block mix; // a mixer and output stage with this drum alone
+		Decimator down;
+		std::vector<float> work;
+		int in = 0;              // its mixing resistor's input (signal)
+		double gain = 0, to = 0; // its share taken out of the mix, and where that is going
+		bool on() const { return gain > 0 || to > 0; }
+	};
+	std::array<Own, kVoices> own;
+	bool anyOwn = false;
+	double gainStep = 0, shareStep = 0;
+	// HT's part of the toms' jack: their output network again, with LT's resonator at rest
+	Block tomsHt;
+	bool tomsSplit = false; // tomsHt is running
+	Interpolator upHt;
+	int sLt = 0, sHt = 0, sNoise = 0, sHtLt = 0, sHtHt = 0, sHtNoise = 0, sHtOut = 0;
+	double ltRest = 0, htRest = 0, noiseRest = 0;
+	double htShare = 0, htShareTo = 0; // the toms' noise that is HT's
+	double ohShare = 1, ohShareTo = 1; // the hats' jack that is OH's
+	// A tom's hit moves the other's resonator a little (their shared envelope and supply: 24 dB
+	// under it at most). With the other long silent that belongs to the tom that was hit.
+	double ltToHt = 0, ltToHtTo = 0, htToLt = 0, htToLtTo = 0;
+	int sinceLt = 1 << 28, sinceHt = 1 << 28, tomsQuiet = 48000; // board samples since each was hit; after how many it is silent
+
+	static double toward(double v, double to, double step) { return v < to ? std::min(to, v + step) : std::max(to, v - step); }
+
+	void restTomsHt(double *s)
 	{
-		double upv[kSections][2], wn[2];
+		s[sHtLt] = ltRest;
+		s[sHtHt] = htRest;
+		s[sHtNoise] = noiseRest;
+		tomsHt.settle(s);
+		double two[2];
+		upHt.reset();
+		for (int n = 0; n < 4 * kUpHalf; ++n)
+			upHt.process(s[sHtOut], two);
+	}
+	// A trigger: whose the shared circuits' sound is from here on.
+	void share(uint16_t hit)
+	{
+		if (hit & (kBitLT | kBitHT))
+{
+			const bool lt = hit & kBitLT, ht = hit & kBitHT;
+			htShareTo = !lt ? 1.0 : !ht ? 0.0 : 0.5;
+			ltToHtTo = lt ? 0.0 : sinceLt > tomsQuiet ? 1.0 : ltToHtTo;
+			htToLtTo = ht ? 0.0 : sinceHt > tomsQuiet ? 1.0 : htToLtTo;
+			sinceLt = lt ? 0 : sinceLt;
+			sinceHt = ht ? 0 : sinceHt;
+		}
+		if (hit & (kBitOH | kBitCH))
+			ohShareTo = hit & kBitCH ? 0.0 : 1.0; // a closed hat cuts the open one
+	}
+	// Once a board sample, before stepGroup: HT's part of the toms.
+	void stepOwn(double *s)
+	{
+		htShare = toward(htShare, htShareTo, shareStep);
+		ohShare = toward(ohShare, ohShareTo, shareStep);
+		ltToHt = toward(ltToHt, ltToHtTo, shareStep);
+		htToLt = toward(htToLt, htToLtTo, shareStep);
+		const bool split = own[size_t(Voice::LT)].on() || own[size_t(Voice::HT)].on();
+		if (split && !tomsSplit)
+			restTomsHt(s);
+		tomsSplit = split;
+		if (!split)
+			return;
+		if (sections[size_t(Section::Toms)].awake())
+			tomsHt.wake();
+		s[sHtLt] = ltRest + ltToHt * (s[sLt] - ltRest);
+		s[sHtHt] = htRest + (1 - htToLt) * (s[sHt] - htRest);
+		s[sHtNoise] = noiseRest + htShare * (s[sNoise] - noiseRest);
+		tomsHt.step(s, window);
+	}
+	// The drums with an output of their own, out of the mixer's inputs and through their own stage.
+	void routeOwn(double *s, double ht, int k)
+	{
+		const double toms = s[sMixIn[int(Section::Toms)]], hats = s[sMixIn[int(Section::Hats)]];
+		const double part[kVoices] = {s[sMixIn[int(Section::BD)]], s[sMixIn[int(Section::SD)]], toms - ht, ht,
+		                              s[sMixIn[int(Section::CY)]], hats * ohShare, hats * (1 - ohShare)};
+		for (int v = 0; v < kVoices; ++v) {
+			auto &o = own[size_t(v)];
+			if (!o.on())
+				continue;
+			o.gain = toward(o.gain, o.to, gainStep);
+			const int sec = int(sectionOf(Voice(v)));
+			s[o.in] = o.gain * part[v];
+			s[sMixIn[sec]] -= o.gain * part[v];
+			if (sections[size_t(sec)].awake())
+				o.mix.wake();
+			o.mix.step(s, window * over);
+			o.work[size_t(k)] = float(o.mix.c.output(0) / kVoltsFullScale);
+		}
+	}
+
+	void stepGroup(double *s, bool mixToo, float *work, int slot = 0)
+	{
+		double upv[kSections][2], wn[2], ht[2] = {0, 0};
 		if (over > 1)
 			upWn.process(s[sWn], wn);
 		else
@@ -527,6 +653,12 @@ struct VoiceBoard::Impl {
 					else
 						upv[k][0] = s[sJack[k]];
 				}
+		if (mixToo && tomsSplit) {
+			if (over > 1)
+				upHt.process(s[sHtOut], ht);
+			else
+				ht[0] = s[sHtOut];
+		}
 		for (int j = 0; j < over; ++j) {
 			for (int o = 0; o < 6; ++o)
 				s[sOsc[o]] = osc[size_t(o)].next();
@@ -551,6 +683,11 @@ struct VoiceBoard::Impl {
 			}
 			if (over > 1 && ++delayPos == int(delay[0].size()))
 				delayPos = 0;
+			if (shelved)
+				for (int k : {int(Section::CY), int(Section::Hats)})
+					s[sMixIn[k]] = shelf[size_t(k)].process(s[sMixIn[k]]);
+			if (anyOwn)
+				routeOwn(s, ht[j], slot + j);
 			mix.step(s, window * over);
 			work[j] = float(mix.c.output(0) / kVoltsFullScale);
 		}
@@ -606,6 +743,28 @@ Calibration unitCalibration()
 
 VoiceBoard::VoiceBoard() : m_impl(std::make_unique<Impl>()) {}
 VoiceBoard::~VoiceBoard() = default;
+VoiceBoard::VoiceBoard(VoiceBoard &&) noexcept = default;
+VoiceBoard &VoiceBoard::operator=(VoiceBoard &&) noexcept = default;
+
+void VoiceBoard::setOutputs(uint16_t voices)
+{
+	auto &im = *m_impl;
+	if (voices == m_outputs)
+		return;
+	m_outputs = voices;
+	double *s = im.sig.data();
+	for (int v = 0; v < kVoices; ++v) {
+		auto &o = im.own[size_t(v)];
+		const double to = voices & bitOf(Voice(v)) ? 1.0 : 0.0;
+		if (to > 0 && !o.on()) { // starting: its stage at rest
+			s[o.in] = 0;
+			o.mix.settle(s);
+			o.down.reset();
+			im.anyOwn = true;
+		}
+		o.to = to;
+	}
+}
 
 void VoiceBoard::setCalibration(const Calibration &c)
 {
@@ -621,7 +780,7 @@ void VoiceBoard::prepare(double hostRate)
 		m_factor = std::max(1, std::atoi(f));
 	m_rate = hostRate * m_factor;
 	auto &im = *m_impl;
-	im.over = m_rate < 150e3 ? 2 : 1;
+	im.over = m_rate < 150e3 && !m_eco ? 2 : 1;
 	if (const char *g = std::getenv("TR606_GROUP")) // tools: the group's factor (1 or 2)
 		im.over = std::clamp(std::atoi(g), 1, 2);
 	const int stages = m_factor >= 8 ? 3 : m_factor >= 4 ? 2 : m_factor >= 2 ? 1 : 0;
@@ -649,6 +808,16 @@ void VoiceBoard::prepare(double hostRate)
 	}
 	im.metal.load(netlistText("metal", netlists::metal), nullptr, sig, params("metal"));
 	im.mix.load(netlistText("mix", netlists::mix), nullptr, sig, params("mix"));
+	for (int v = 0; v < kVoices; ++v) {
+		auto &o = im.own[size_t(v)];
+		const std::string name = "own" + std::to_string(v);
+		o.mix.load(netlistText("mix", netlists::mix), name.c_str(), sig, params("mix"));
+		o.in = sig.index(name + "." + kSectionNames[int(sectionOf(Voice(v)))]);
+		o.down.setStages(m_decimator.factor() == 1 ? 0 : m_decimator.factor() == 2 ? 1 : m_decimator.factor() == 4 ? 2 : 3);
+		o.work.assign(m_work.size(), 0.0f);
+		o.gain = o.to = 0;
+	}
+	im.anyOwn = im.tomsSplit = false;
 	const char *const texts[kSections] = {netlistText("bd", netlists::bd), netlistText("sd", netlists::sd),
 	                                      netlistText("toms", netlists::toms), netlistText("cy", netlists::cy),
 	                                      netlistText("hats", netlists::hats)};
@@ -673,6 +842,16 @@ void VoiceBoard::prepare(double hostRate)
 		}
 		u.finish(sig.index(std::string("jack.") + kSectionNames[k]));
 	}
+	for (const auto &part : circuit::Netlist::partitions(texts[int(Section::Toms)]))
+		if (part.name == "out")
+			im.tomsHt.load(part.text.c_str(), "tomsht", sig, params("toms"));
+	im.sLt = sig.index("toms.reslt");
+	im.sHt = sig.index("toms.resht");
+	im.sNoise = sig.index("toms.noise");
+	im.sHtLt = sig.index("tomsht.reslt");
+	im.sHtHt = sig.index("tomsht.resht");
+	im.sHtNoise = sig.index("tomsht.noise");
+	im.sHtOut = sig.index("jack.tomsht");
 	im.sHatsT = sig.index("hats.t");
 	// the mixer's inputs are the sections' outputs, at its rate (Impl::stepGroup)
 	for (int k = 0; k < kSections; ++k) {
@@ -701,6 +880,16 @@ void VoiceBoard::prepare(double hostRate)
 	for (auto &u : im.up)
 		u.design(Impl::kUpHalf);
 	im.upWn.design(Impl::kUpHalf);
+	im.upHt.design(Impl::kUpHalf);
+	im.gainStep = 1.0 / (0.005 * groupRate);
+	im.tomsQuiet = int(0.5 * m_rate);
+	im.shareStep = 1.0 / (0.00015 * m_rate);
+	im.shelved = m_eco && m_rate < 150e3;
+	for (auto &f : im.shelf)
+		f.design(kEcoShelfHz, kEcoShelfDb, kEcoShelfQ, groupRate);
+	im.tomsHt.c.setRate(m_rate);
+	for (auto &o : im.own)
+		o.mix.c.setRate(groupRate);
 	for (auto &d : im.delay)
 		d.assign(size_t(im.up[0].delay()), 0.0);
 	for (Block *b : {&im.trig, &im.noise})
@@ -832,6 +1021,23 @@ void VoiceBoard::reset()
 	}
 	im.mix.settle(s);
 	m_decimator.reset();
+	for (int k = 0; k < kSections; ++k)
+		im.shelf[size_t(k)].reset(s[im.sMixIn[k]]);
+	im.ltRest = s[im.sLt];
+	im.htRest = s[im.sHt];
+	im.noiseRest = s[im.sNoise];
+	im.restTomsHt(s);
+	for (auto &o : im.own) {
+		o.gain = o.to = 0;
+		o.mix.settle(s);
+		o.down.reset();
+	}
+	im.anyOwn = im.tomsSplit = false;
+	const uint16_t outputs = m_outputs; // on again, at once
+	m_outputs = 0;
+	setOutputs(outputs);
+	for (auto &o : im.own)
+		o.gain = o.to;
 }
 
 void VoiceBoard::coldStart()
@@ -864,6 +1070,9 @@ void VoiceBoard::setControls(const Controls &c)
 	im.sections[size_t(Section::CY)].set("level", c.cyLevel);
 	im.sections[size_t(Section::Hats)].set("level", c.hatLevel);
 	im.mix.set("volume", c.volume);
+	im.tomsHt.set("level", c.tomLevel);
+	for (auto &o : im.own)
+		o.mix.set("volume", c.volume);
 }
 
 void VoiceBoard::setLines(bool trigger, uint16_t data)
@@ -873,7 +1082,7 @@ void VoiceBoard::setLines(bool trigger, uint16_t data)
 	im.data = data;
 }
 
-void VoiceBoard::render(float *out, int n, const uint8_t *tclk)
+void VoiceBoard::render(float *out, int n, const uint8_t *tclk, float *const *own)
 {
 	auto &im = *m_impl;
 	double *s = im.sig.data();
@@ -905,6 +1114,8 @@ void VoiceBoard::render(float *out, int n, const uint8_t *tclk)
 						b.edge(kEdgeSubsteps * m, kEdgeBackwardEuler * m);
 					}
 				im.mix.wake();
+				if (im.trigger)
+					im.share(data);
 				im.prevTrigger = im.trigger;
 			}
 			im.trig.step(s, im.window);
@@ -921,10 +1132,33 @@ void VoiceBoard::render(float *out, int n, const uint8_t *tclk)
 				any = any || im.sections[size_t(g)].awake();
 			if (any)
 				im.mix.wake();
-			im.stepGroup(s, true, &m_work[size_t(k * im.over)]);
+			im.sinceLt = std::min(im.sinceLt + 1, 1 << 28);
+			im.sinceHt = std::min(im.sinceHt + 1, 1 << 28);
+			if (im.anyOwn)
+				im.stepOwn(s);
+			else {
+				im.htShare = im.htShareTo;
+				im.ohShare = im.ohShareTo;
+			}
+			im.stepGroup(s, true, &m_work[size_t(k * im.over)], k * im.over);
 			im.loadTrig(s);
 		}
 		out[i] = m_decimator.factor() == 1 ? m_work[0] : m_decimator.process(m_work.data());
+		if (im.anyOwn) {
+			bool any = false;
+			for (int v = 0; v < kVoices; ++v) {
+				auto &o = im.own[size_t(v)];
+				any = any || o.on();
+				const float y = !o.on() ? 0.0f : o.down.factor() == 1 ? o.work[0] : o.down.process(o.work.data());
+				if (own && own[v])
+					own[v][i] = y;
+			}
+			im.anyOwn = any;
+		} else if (own) {
+			for (int v = 0; v < kVoices; ++v)
+				if (own[v])
+					own[v][i] = 0.0f;
+		}
 	}
 }
 
@@ -951,6 +1185,9 @@ bool VoiceBoard::asleep() const
 		return false;
 	for (const auto &u : im.sections)
 		if (u.awake())
+			return false;
+	for (const auto &o : im.own) // a drum's own stage still settling, or on its way in or out of the mix
+		if (o.on() && (o.mix.awake || o.gain != o.to))
 			return false;
 	return true;
 }

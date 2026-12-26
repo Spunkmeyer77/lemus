@@ -1,0 +1,111 @@
+# TR-6oh6 (Transistor Labs fork of Lemus's ro-drums-606): macOS and Windows builds.
+# Runs only when started by hand (Actions > TR-6oh6 > Run workflow, or
+#   gh workflow run tr6oh6.yml --ref tr6oh6 -f tag=tr6oh6-v1.0.0).
+# With a tag it also publishes a GitHub Release with the installers, the plugin zips and the PDFs.
+name: TR-6oh6
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: release tag (tr6oh6-vX.Y.Z); empty = build only, no release
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-15-intel
+            configure: -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          - name: Windows
+            os: windows-2022
+            configure: -G "Visual Studio 17 2022" -A x64 -T ClangCL
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - name: Version
+        run: echo "VERSION=$(sed -nE 's/.*lemus_plugin\(tr606 NAME "TR-6oh6" CODE [A-Za-z0-9]+ VERSION ([0-9.]+).*/\1/p' machines/tr606/machine.cmake)" >> "$GITHUB_ENV"
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.configure }} -DLEMUS_MACHINES=tr606 -DLEMUS_COPY_PLUGINS=OFF
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target plugin_tr606_AU plugin_tr606_VST3 plugin_tr606_Standalone
+        if: runner.os == 'macOS'
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target plugin_tr606_VST3 plugin_tr606_Standalone
+        if: runner.os == 'Windows'
+      - name: Check the oldest macOS (must run on macOS 12 Monterey)
+        if: runner.os == 'macOS'
+        run: |
+          A="build/plugin_tr606_artefacts/Release"
+          for b in "$A/AU/TR-6oh6.component/Contents/MacOS/TR-6oh6" "$A/VST3/TR-6oh6.vst3/Contents/MacOS/TR-6oh6" "$A/Standalone/TR-6oh6.app/Contents/MacOS/TR-6oh6"; do
+            for a in arm64 x86_64; do
+              m=$(vtool -arch $a -show-build "$b" | awk '/minos/{print $2}')
+              echo "$b ($a): minos $m"
+              [ "$(printf '%s\n' "$m" 12.0 | sort -V | head -1)" = "$m" ] || { echo "::error::$b needs macOS $m"; exit 1; }
+            done
+          done
+      - name: Validate the Audio Unit
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/plugin_tr606_artefacts/Release/AU/TR-6oh6.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aumu T6oh Trlb
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          machines/tr606/release/make_pkg.sh "$VERSION"
+          cd build/plugin_tr606_artefacts/Release
+          ditto -c -k --keepParent "AU/TR-6oh6.component" "$GITHUB_WORKSPACE/dist/TR-6oh6-$VERSION-macOS-AU.zip"
+          ditto -c -k --keepParent "VST3/TR-6oh6.vst3" "$GITHUB_WORKSPACE/dist/TR-6oh6-$VERSION-macOS-VST3.zip"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:VERSION" "machines\tr606\release\TR6oh6.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path "build\plugin_tr606_artefacts\Release\VST3\TR-6oh6.vst3" -DestinationPath "dist\TR-6oh6-$env:VERSION-Windows-VST3.zip"
+      - name: The PDFs, once there are any
+        run: cp machines/tr606/release/docs/*.pdf dist/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TR-6oh6-${{ env.VERSION }}-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: inputs.tag != ''
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: TR-6oh6-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: TR-6oh6 ${{ inputs.tag }}
+          body: "TR-6oh6 by Transistor Labs: the Lemus ro-drums-606 emulation with an output, a mute, a solo and a flam for every drum, and less CPU. macOS: the .pkg installer; Windows: the Setup.exe. Uses the same ROM file as ro-drums-606. AGPL-3.0, source in this repository."

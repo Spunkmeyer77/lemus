@@ -18,12 +18,13 @@
 // is the DIN sync input (the run level and 24 clocks a quarter note); otherwise RUN/STOP and
 // TEMPO run the unit. Without the CPU's ROM it is its voice board alone, played from MIDI ("voice
 // mode").
-class TR606Processor : public juce::AudioProcessor, public lemus::ArtworkUser {
+class TR606Processor : public juce::AudioProcessor, public lemus::ArtworkUser, private juce::AudioProcessorValueTreeState::Listener,
+                       private juce::AsyncUpdater {
 public:
 	// rom: the CPU's 2 KB mask ROM (d650c-128.ic4), or null for voice mode.
 	// artwork: the panel's brand marks (host/Artwork.h), none by default.
 	explicit TR606Processor(const juce::MemoryBlock *rom, lemus::Artwork artwork = {});
-	~TR606Processor() override = default;
+	~TR606Processor() override;
 
 	void prepareToPlay(double sampleRate, int samplesPerBlock) override;
 	void releaseResources() override {}
@@ -122,11 +123,29 @@ public:
 	static constexpr const char *kInstrumentId = "instrument";
 	static constexpr const char *kScaleId = "scale";
 
+	// TR-6oh6: what the 606 doesn't have. MUTE and SOLO act on the hits, so what is already ringing
+	// rings out and the sequencer plays on; muting wins over soloing. FLAM (off, on accented hits, on
+	// every hit) plays a drum again kFlamTimeId after its hit, as the TR-909 does: the first hit stays
+	// on the step. A MIDI note kFlamNotes above a drum's plays it with a flam whatever FLAM says. OUT
+	// takes a drum out of the mix to an output of its own, once the host has that output on.
+	static const char *const kMuteIds[tr606::kVoices], *const kSoloIds[tr606::kVoices], *const kFlamIds[tr606::kVoices],
+	    *const kOutIds[tr606::kVoices];
+	static const char *const kOutNames[tr606::kVoices];
+	static constexpr const char *kFlamTimeId = "flam_time", *kQualityId = "quality";
+	static constexpr int kFlamNotes = 24;
+	void applyQuality(); // QUALITY moved: the board built again for it (message thread)
+	uint16_t audible() const;                                     // the drums that MUTE and SOLO let play (kBit*)
+	uint16_t outputsLive() const { return m_outputsLive.load(); } // the drums playing through their own outputs
+	uint32_t hits(tr606::Voice v) const { return m_hits[size_t(v)].load(std::memory_order_relaxed); }
+
 private:
 	static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 	tr606::Controls currentControls() const;
 	void applyPanelSwitches();
 	void handleMidi(const juce::MidiMessage &m);
+	bool wantsEco() const { return m_quality->load() < 0.5f; }
+	void parameterChanged(const juce::String &, float) override { triggerAsyncUpdate(); } // QUALITY
+	void handleAsyncUpdate() override { applyQuality(); }
 
 	juce::AudioProcessorValueTreeState m_params;
 	struct KnobRef {
@@ -135,7 +154,13 @@ private:
 		std::atomic<float> *value = nullptr;
 	};
 	std::vector<KnobRef> m_knobs;
-	std::atomic<float> *m_tempo, *m_mode, *m_instrument, *m_scale, *m_sync, *m_volume;
+	std::atomic<float> *m_tempo, *m_mode, *m_instrument, *m_scale, *m_sync, *m_volume, *m_flamTime, *m_quality;
+	std::array<std::atomic<float> *, tr606::kVoices> m_mute{}, m_solo{}, m_flam{}, m_out{};
+	std::array<std::atomic<uint32_t>, tr606::kVoices> m_hits{};
+	std::atomic<uint16_t> m_outputsLive{0};
+	bool m_trigWas = false;                              // the trigger line, before flams
+	int m_flamWait = 0, m_flamPulse = 0;                 // samples to a flam's second hit, and left of its trigger
+	uint16_t m_flamNext = 0, m_flamBits = 0, m_midiFlam = 0; // its lines; the drums a MIDI note asked a flam of
 
 	juce::SpinLock m_uiNoteLock;
 	std::vector<std::pair<int, int>> m_uiNotes; // playNote's, for the next block

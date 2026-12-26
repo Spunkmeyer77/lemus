@@ -13,11 +13,11 @@ BEGIN
   BEGIN
     BLOCK "040904E4"
     BEGIN
-      VALUE "CompanyName",     "Lemus\0"
+      VALUE "CompanyName",     "@_lemus_rc_company@\0"
       VALUE "FileDescription", "@_lemus_rc_name@\0"
       VALUE "FileVersion",     "@_lemus_rc_text@\0"
       VALUE "InternalName",    "@_lemus_rc_name@\0"
-      VALUE "ProductName",     "Lemus\0"
+      VALUE "ProductName",     "@_lemus_rc_company@\0"
       VALUE "ProductVersion",  "@_lemus_rc_text@\0"
     END
   END

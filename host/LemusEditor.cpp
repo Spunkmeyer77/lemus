@@ -5,6 +5,9 @@
 #include "KeyPlace.h"
 
 #include <algorithm>
+#ifdef LEMUS_FORK
+#include <TR606Brand.h>
+#endif
 
 namespace {
 
@@ -358,6 +361,91 @@ public:
 	}
 };
 
+#ifdef LEMUS_FORK
+// The About box of a fork's own plugin (TR-6oh6): the maker's mark, the name and version, what it is
+// made from, and the maker's links.
+class AboutBox final : public juce::Component {
+public:
+	AboutBox(const lemus::MachineInfo &m, const juce::String &notes)
+	{
+		setLookAndFeel(&m_look.get());
+		m_icon = juce::Drawable::createFromImageData(TR606Brand::tl_icon_white_svg, TR606Brand::tl_icon_white_svgSize);
+		m_word = juce::Drawable::createFromImageData(TR606Brand::tl_wordmark_white_svg, TR606Brand::tl_wordmark_white_svgSize);
+		m_text = "A " + m.name + " with an output, a mute, a solo and a flam for every drum, and less CPU.\n\n"
+		         "Made from ro-drums-606 by the Lemus project, whose emulation of the circuits and the sequencer's processor this is. "
+		         "Free software under the GNU AGPLv3.\n\n"
+		         + (notes.isNotEmpty() ? notes + "\n\n" : juce::String())
+		         + "Not affiliated with or endorsed by Roland or Lemus. No ROM is included.";
+		const auto folder = lemus::romfolder::location(m.id);
+		m_folder.setButtonText("Show ROM folder");
+		m_folder.onClick = [folder] {
+			if (folder == lemus::romfolder::defaultLocation())
+				folder.createDirectory();
+			if (folder.isDirectory())
+				folder.revealToUser();
+		};
+		link(m_store, "Transistor Labs store", "https://ticcoross.gumroad.com/");
+		link(m_mail, "ticcoross@gmail.com", "mailto:ticcoross@gmail.com");
+		link(m_source, "Source code", "https://github.com/Spunkmeyer77/lemus/tree/tr6oh6");
+		link(m_lemus, "The Lemus project", LEMUS_SITE);
+		for (auto *b : {&m_folder, &m_store, &m_mail, &m_source, &m_lemus}) {
+			b->setFont(mono(13.0f), false, juce::Justification::centredLeft);
+			addAndMakeVisible(*b);
+		}
+		m_textHeight = int(std::ceil(layoutOf(m_text, mono(13.0f), col::ink, float(kWidth)).getHeight())) + 14;
+		setSize(kWidth + 2 * kPad, kHead + kPad + m_textHeight + 3 * 24 + kPad);
+	}
+	~AboutBox() override { setLookAndFeel(nullptr); }
+
+	void paint(juce::Graphics &g) override
+	{
+		const auto head = getLocalBounds().removeFromTop(kHead).toFloat();
+		g.setColour(juce::Colour(0xff232322));
+		g.fillRect(head);
+		g.setColour(juce::Colour(0xffc75728));
+		g.fillRect(head.withTop(head.getBottom() - 3));
+		const float mid = (head.getHeight() - 3) / 2;
+		if (m_icon)
+			m_icon->drawWithin(g, {float(kPad) + 4, mid - 30, 52, 60}, juce::RectanglePlacement::centred, 1.0f);
+		g.setColour(juce::Colour(0xfff2f2ec));
+		g.setFont(mono(26.0f, true));
+		g.drawText(JucePlugin_Name, juce::Rectangle<float>(float(kPad) + 74, mid - 30, 200, 34), juce::Justification::centredLeft);
+		if (m_word)
+			m_word->drawWithin(g, {float(kPad) + 75, mid + 14, 130, 13}, juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yMid, 1.0f);
+		const juce::String stage = juce::String(LEMUS_STAGE).toUpperCase();
+		g.setFont(mono(13.0f, true));
+		g.drawText(juce::String("Version ") + JucePlugin_VersionString, head.withTrimmedRight(float(kPad) + 2).withTrimmedTop(mid - 30).withHeight(34), juce::Justification::centredRight);
+		g.setFont(mono(11.0f));
+		g.drawText(stage, head.withTrimmedRight(float(kPad) + 2).withTrimmedTop(mid + 12).withHeight(17), juce::Justification::centredRight);
+		drawWrapped(g, m_text, mono(13.0f), col::ink, juce::Rectangle<int>(kPad, kHead + kPad, kWidth, m_textHeight).toFloat());
+	}
+
+	void resized() override
+	{
+		auto b = getLocalBounds().reduced(kPad).withTop(kHead + kPad + m_textHeight);
+		juce::HyperlinkButton *rows[3][2] = {{&m_store, &m_folder}, {&m_mail, &m_source}, {&m_lemus, nullptr}};
+		for (auto &row : rows) {
+			auto r = b.removeFromTop(24);
+			for (auto *l : row)
+				if (auto cell = r.removeFromLeft(kWidth / 2); l != nullptr)
+					l->setBounds(cell.withTrimmedLeft(-4));
+		}
+	}
+
+private:
+	static void link(juce::HyperlinkButton &b, const juce::String &text, const juce::String &url)
+	{
+		b.setButtonText(text);
+		b.setURL(juce::URL(url));
+	}
+	static constexpr int kWidth = 420, kPad = 16, kHead = 96;
+	juce::SharedResourcePointer<LemusLook> m_look;
+	std::unique_ptr<juce::Drawable> m_icon, m_word;
+	juce::String m_text;
+	juce::HyperlinkButton m_folder, m_store, m_mail, m_source, m_lemus;
+	int m_textHeight = 0;
+};
+#else
 // The About box: the host and machine, its licence, the machine's notes, the disclaimer, links to
 // the website and the source, and the update-check switch.
 class AboutBox final : public juce::Component {
@@ -432,6 +520,8 @@ private:
 	Check m_updates{"Check for updates once a day"};
 	int m_textHeight = 0;
 };
+
+#endif
 
 // Saving the instance's state to a file and loading one: the standalone app's Options menu uses
 // the same files, so what was made there opens in a session, and the other way round.

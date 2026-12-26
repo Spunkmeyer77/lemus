@@ -71,6 +71,8 @@ class VoiceBoard {
 public:
 	VoiceBoard();
 	~VoiceBoard();
+	VoiceBoard(VoiceBoard &&) noexcept; // TR-6oh6: a board built on another thread, swapped in
+	VoiceBoard &operator=(VoiceBoard &&) noexcept;
 	void prepare(double hostRate);
 	void reset(); // every circuit at its operating point, warmed up (a new instance: a 606 that is on)
 	// POWER switched on: every capacitor discharged.
@@ -79,6 +81,19 @@ public:
 	void setControls(const Controls &c);
 	const Controls &controls() const { return m_controls; }
 	void setCalibration(const Calibration &c);
+	// TR-6oh6, QUALITY. ECO: the metal source, cymbal, hats, snare and mixer at the board's own rate
+	// (88.2 or 96 kHz) rather than twice it, for about half the CPU; the 1-2 dB the metal voices lose
+	// above 14 kHz that way are put back by a shelf (Impl::shelf). HD: as Lemus. Takes effect at the
+	// next prepare().
+	void setEco(bool on) { m_eco = on; }
+	bool eco() const { return m_eco; }
+	// TR-6oh6, the drums with an output of their own (kBit*): each leaves the mix (over 5 ms) for a
+	// mixer and output stage of its own, so it is as loud there as it was in the mix. The toms share a
+	// circuit, as do the hats: HT is its resonator through a second output network (LT the rest), their
+	// common noise, and what one's hit moves the other's resonator while that is silent, going with
+	// whichever was hit; the hats' one jack goes to the hat hit last.
+	void setOutputs(uint16_t voices);
+	uint16_t outputs() const { return m_outputs; }
 	const Calibration &calibration() const { return m_cal; }
 
 	// The CPU's lines: its trigger port (PI2) and the instrument data held on PE/PF (kBit*), from
@@ -90,7 +105,9 @@ public:
 	// pin 10, once a period), or null for none. 1.41 V is full scale: the loudest voice at the
 	// default knobs (the cymbal, plain) peaks at -6 dBFS (RULES.md, the level standard).
 	static constexpr double kVoltsFullScale = 1.41;
-	void render(float *out, int n, const uint8_t *tclk = nullptr);
+	// own: kVoices pointers, each drum's own output (setOutputs), written while it has one and
+	// silence otherwise; null pointers, or a null list, for none.
+	void render(float *out, int n, const uint8_t *tclk = nullptr, float *const *own = nullptr);
 
 	// Each section's output (its LEVEL pot's wiper) at the last internal sample, and whether its
 	// circuit is running.
@@ -128,6 +145,8 @@ private:
 	Calibration m_cal;
 	double m_hostRate = 48000, m_rate = 96000;
 	int m_factor = 2;
+	bool m_eco = false;
+	uint16_t m_outputs = 0;
 	Decimator m_decimator;
 	std::vector<float> m_work;
 	std::unique_ptr<Impl> m_impl;

@@ -182,6 +182,8 @@ Result runWorkload(const Workload &w, const juce::MemoryBlock *rom, double rate,
 	TR606Processor p(rom);
 	FakePlayHead ph;
 	p.setPlayHead(&ph);
+	if (const char *q = std::getenv("TR606_QUALITY")) // tools: 1 HD (as Lemus), 0 ECO (the default)
+		p.params().getParameter(TR606Processor::kQualityId)->setValueNotifyingHost(float(std::atof(q)));
 	// TR606_BLOCK (tools): the host's block (512)
 	const int block = std::getenv("TR606_BLOCK") ? std::max(16, std::atoi(std::getenv("TR606_BLOCK"))) : 512;
 	p.prepareToPlay(rate, block);

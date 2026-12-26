@@ -9,7 +9,7 @@
 // notes keep the output finite and bounded.
 //   tr606plugintest [OUT_DIR]     (writes the renders as WAVs when given; TR606_QUICK=1: the stress
 //                                 run cut short)
-//   tr606plugintest --panel OUT.png [SCALE] [running|off] [service [zoomZ,X,Y] [offdefault]] [standalone]
+//   tr606plugintest --panel OUT.png [SCALE] [running|off] [service [zoomZ,X,Y] [offdefault]] [standalone] [strip]
 //                                 (draws the hardware view; standalone: as the app shows it)
 //   tr606plugintest --clip OUT.wav I|II KEY[-LAST] PASSES   (a factory rhythm as a new instance plays it: the site's clips)
 //   tr606plugintest --voices OUT.wav                       (each voice from MIDI, plain then accented)
@@ -809,7 +809,7 @@ void standaloneChecks(double rate)
 	using V = tr606::HardwareView;
 	using lemus::panel::Bar;
 	std::printf("\nThe standalone app: no SYNC\n");
-	const float y = float(V::kPanelHeight) + float(V::kBarHeight) / 2;
+	const float y = float(V::kBarTop) + float(V::kBarHeight) / 2;
 	const float syncX = Bar::kLeft + Bar::kSync / 2, serviceX = Bar::kLeft + Bar::kSync + Bar::kGap + Bar::kService / 2;
 	auto click = [](V &v, juce::Point<float> at) {
 		const auto now = juce::Time::getCurrentTime();
@@ -853,6 +853,192 @@ void standaloneChecks(double rate)
 	juce::PluginHostType::jucePlugInClientCurrentWrapperType = juce::AudioProcessor::wrapperType_Undefined;
 }
 
+// TR-6oh6: MUTE and SOLO, FLAM, the drums' own outputs, QUALITY.
+void forkChecks(double rate)
+{
+	using namespace tr606;
+	using P = TR606Processor;
+	std::printf("\nTR-6oh6: mutes, solos, flams, outputs, quality\n");
+	const int notes[kVoices] = {36, 38, 43, 50, 49, 46, 42};
+	auto set = [](P &p, const char *id, float v) { p.params().getParameter(id)->setValueNotifyingHost(v); };
+	// every drum in turn, 0.6 s apart, accents on every other one; every output the layout has
+	auto play = [&](bool buses, std::function<void(P &)> setUp, std::vector<std::pair<double, int>> hits, double seconds, bool eco = true) {
+		auto p = std::make_unique<P>(nullptr);
+		if (buses) {
+			auto l = p->getBusesLayout();
+			for (int b = 1; b < l.outputBuses.size(); ++b)
+				l.outputBuses.getReference(b) = juce::AudioChannelSet::mono();
+			check(p->setBusesLayout(l), "the host can turn the seven outputs on");
+		}
+		set(*p, P::kQualityId, eco ? 0.0f : 1.0f);
+		setUp(*p);
+		p->prepareToPlay(rate, 256);
+		const int total = int(seconds * rate);
+		juce::AudioBuffer<float> all(p->getTotalNumOutputChannels(), total);
+		all.clear();
+		for (int at = 0; at < total; at += 256) {
+			const int n = std::min(256, total - at);
+			juce::MidiBuffer m;
+			for (const auto &[t, note] : hits)
+				if (const int k = int(t * rate); k >= at && k < at + n)
+					m.addEvent(juce::MidiMessage::noteOn(10, std::abs(note), juce::uint8(note < 0 ? 120 : 80)), k - at);
+			juce::AudioBuffer<float> b(all.getArrayOfWritePointers(), all.getNumChannels(), at, n);
+			p->processBlock(b, m);
+		}
+		return all;
+	};
+	std::vector<std::pair<double, int>> turn;
+	const double when[kVoices] = {0.05, 0.65, 1.6, 2.5, 5.7, 3.1, 5.0}; // the cymbal, which rings for seconds, last
+	for (int v = 0; v < kVoices; ++v)
+		turn.push_back({when[v], v % 2 ? -notes[v] : notes[v]});
+	const double len = 6.4;
+	auto energy = [](const juce::AudioBuffer<float> &b, int ch, int from, int n) {
+		double e = 0;
+		for (int i = from; i < from + n; ++i)
+			e += double(b.getSample(ch, i)) * b.getSample(ch, i);
+		return e;
+	};
+	const auto none = [](P &) {};
+	const auto plain = play(false, none, turn, len);
+	const auto mixed = play(true, none, turn, len);
+	{
+		double worst = 0, other = 0;
+		for (int i = 0; i < plain.getNumSamples(); ++i) {
+			worst = std::max(worst, double(std::abs(plain.getSample(0, i) - mixed.getSample(0, i))));
+			for (int c = 2; c < mixed.getNumChannels(); ++c)
+				other = std::max(other, double(std::abs(mixed.getSample(c, i))));
+		}
+		check(worst == 0 && other == 0, "outputs on in the host, OUT off: the mix as it was to the bit, the outputs silent");
+	}
+	{
+		const auto own = play(true, [&](P &p) { for (auto *id : P::kOutIds) set(p, id, 1.0f); }, turn, len);
+		bool alone = true, level = true;
+		double worst = 0, mixLeft = 0;
+		juce::String text;
+		for (int v = 0; v < kVoices; ++v) {
+			const int from = int((when[v]) * rate), n = int(0.25 * rate);
+			const double mine = energy(own, 2 + v, from, n), was = energy(plain, 0, from, n);
+			double rest = 0;
+			for (int w = 0; w < kVoices; ++w)
+				if (w != v) {
+					const double e = energy(own, 2 + w, from, n);
+					if (std::getenv("TR606_LEAKS") && e > mine * 1e-4)
+						std::printf("    %s into %s: %.1f dB\n", P::kOutNames[v], P::kOutNames[w], 10 * std::log10(e / mine));
+					rest += e;
+				}
+			alone = alone && rest < mine * 1e-3;
+			level = level && std::abs(10 * std::log10(mine / was)) < 0.2;
+			text << " " << juce::String(10 * std::log10(mine / was), 2) << "/" << juce::String(10 * std::log10(rest / mine + 1e-20), 0);
+		}
+		for (int i = 0; i < own.getNumSamples(); ++i) {
+			double sum = own.getSample(0, i);
+			mixLeft = std::max(mixLeft, std::abs(sum));
+			for (int v = 0; v < kVoices; ++v)
+				sum += own.getSample(2 + v, i);
+			worst = std::max(worst, std::abs(sum - plain.getSample(0, i)));
+		}
+		check(alone, "each drum comes out of its own output alone (level against the mix / the others' leak, dB:" + text + ")");
+		check(level, "as loud there as it was in the mix");
+		check(worst < 0.003, "the outputs add up to the mix (largest difference " + juce::String(20 * std::log10(worst + 1e-12), 1) + " dBFS)");
+		check(mixLeft < 0.003, "with every drum on its own output the mix is empty (" + juce::String(20 * std::log10(mixLeft + 1e-12), 1) + " dBFS)");
+	}
+	{
+		// both of a pair at once: each gets its share, together they are the mix
+		std::vector<std::pair<double, int>> pair{{0.05, 43}, {0.05, 50}, {0.6, 46}, {0.75, 42}};
+		const auto a = play(false, none, pair, 1.2);
+		const auto b = play(true, [&](P &p) { for (int v : {2, 3, 5, 6}) set(p, P::kOutIds[v], 1.0f); }, pair, 1.2);
+		double worst = 0;
+		for (int i = 0; i < a.getNumSamples(); ++i)
+			worst = std::max(worst, double(std::abs(b.getSample(0, i) + b.getSample(4, i) + b.getSample(5, i) + b.getSample(7, i) + b.getSample(8, i) - a.getSample(0, i))));
+		check(worst < 0.003 && energy(b, 4, 0, 20000) > 0.01 && energy(b, 5, 0, 20000) > 0.01, "both toms at once, and a closed hat over an open one: the outputs still add up to the mix");
+	}
+	{
+		const auto kept = play(false, [&](P &p) { for (auto *id : P::kOutIds) set(p, id, 1.0f); }, turn, len);
+		double worst = 0;
+		for (int i = 0; i < plain.getNumSamples(); ++i)
+			worst = std::max(worst, double(std::abs(plain.getSample(0, i) - kept.getSample(0, i))));
+		check(worst == 0, "OUT on with the outputs off in the host: every drum stays in the mix");
+	}
+	for (int v = 0; v < kVoices; ++v) {
+		const auto m = play(false, [&](P &p) { set(p, P::kMuteIds[v], 1.0f); }, turn, len);
+		const auto s = play(false, [&](P &p) { set(p, P::kSoloIds[v], 1.0f); }, turn, len);
+		bool ok = true;
+		for (int w = 0; w < kVoices; ++w) {
+			const int from = int((when[w]) * rate), n = int(0.05 * rate);
+			const double e = energy(plain, 0, from, n);
+			ok = ok && (w == v ? energy(m, 0, from, n) < e * 0.02 && energy(s, 0, from, n) > e * 0.9
+			                   : energy(m, 0, from, n) > e * 0.8 && energy(s, 0, from, n) < e * 0.05);
+		}
+		check(ok, juce::String(P::kOutNames[v]).substring(2) + ": MUTE silences it alone, SOLO leaves it alone");
+	}
+	{
+		// flams: the time between the hits, off the snare's lamp counter and the sound
+		for (const float ms : {10.0f, 22.0f, 40.0f}) {
+			P p(nullptr);
+			set(p, P::kFlamIds[1], 1.0f);
+			set(p, P::kFlamTimeId, p.params().getParameter(P::kFlamTimeId)->convertTo0to1(ms));
+			p.prepareToPlay(rate, 16);
+			int first = -1, second = -1, high = 0;
+			juce::AudioBuffer<float> b(2, 1);
+			for (int i = 0; i < int(0.2 * rate); ++i) {
+				juce::MidiBuffer m;
+				if (i == 100)
+					m.addEvent(juce::MidiMessage::noteOn(10, 38, juce::uint8(80)), 0);
+				p.processBlock(b, m);
+				const bool up = p.board().signal("pulse") > 1;
+				if (up && !high)
+					(first < 0 ? first : second) = i;
+				high = up;
+			}
+			check(first >= 0 && second > 0 && std::abs((second - first) / rate * 1000 - ms) < 0.1,
+			      "a flam at " + juce::String(ms, 0) + " ms: its second hit " + juce::String((second - first) / rate * 1000, 2) + " ms after the first");
+		}
+		auto hitsOf = [&](std::function<void(P &)> setUp, int note) {
+			const auto a = play(false, setUp, {{0.05, note}}, 0.3);
+			const auto one = play(false, none, {{0.05, note > 0 && note >= 60 ? note - 24 : note}}, 0.3);
+			double d = 0; // differs from a single hit?
+			for (int i = 0; i < a.getNumSamples(); ++i)
+				d = std::max(d, double(std::abs(a.getSample(0, i) - one.getSample(0, i))));
+			return d > 0.01;
+		};
+		const auto accents = [&](P &p) { set(p, P::kFlamIds[1], 0.5f); };
+		check(!hitsOf(accents, 38) && hitsOf(accents, -38), "FLAM on accents: a plain snare is single, an accented one a flam");
+		check(hitsOf(none, 62), "note 62 (two octaves over the snare) plays a flam with FLAM off");
+	}
+	{
+		const auto hd = play(false, none, turn, len, false);
+		bool ok = true;
+		juce::String text;
+		for (int v = 0; v < kVoices; ++v) {
+			const int from = int((when[v]) * rate), n = int(0.4 * rate);
+			const double db = 10 * std::log10(energy(plain, 0, from, n) / energy(hd, 0, from, n));
+			ok = ok && std::abs(db) < 0.6;
+			text << " " << juce::String(db, 2);
+		}
+		check(ok, "ECO and HD: every drum as loud (dB:" + text + ")");
+		P p(nullptr); // switched while it plays
+		p.prepareToPlay(rate, 256);
+		check(p.board().eco(), "a new instance is in ECO");
+		set(p, P::kQualityId, 1.0f);
+		p.applyQuality();
+		check(!p.board().eco(), "HD builds the board again");
+	}
+	{
+		P a(nullptr), b(nullptr);
+		set(a, P::kMuteIds[0], 1.0f);
+		set(a, P::kFlamIds[4], 1.0f);
+		set(a, P::kOutIds[6], 1.0f);
+		set(a, P::kQualityId, 1.0f);
+		juce::MemoryBlock m;
+		a.getStateInformation(m);
+		b.setStateInformation(m.getData(), int(m.getSize()));
+		bool same = true;
+		for (int i = 0; i < a.getParameters().size(); ++i)
+			same = same && std::abs(a.getParameters()[i]->getValue() - b.getParameters()[i]->getValue()) < 1e-6;
+		check(same, "a session keeps them all");
+	}
+}
+
 int panel(int argc, char **argv)
 {
 	juce::ScopedJuceInitialiser_GUI gui;
@@ -894,8 +1080,25 @@ int panel(int argc, char **argv)
 		press(p, ph, TR606Processor::RunStop, 48000, 20);
 		run(p, ph, 0.6, 48000);
 	}
+	for (int i = 3; i < argc; ++i)
+		if (std::string(argv[i]) == "strip") { // TR-6oh6: the strip's keys lit
+			auto l = p.getBusesLayout();
+			for (int b = 1; b < l.outputBuses.size(); ++b)
+				l.outputBuses.getReference(b) = juce::AudioChannelSet::mono();
+			p.setBusesLayout(l);
+			p.prepareToPlay(48000, 512);
+			using P = TR606Processor;
+			for (const char *id : {P::kMuteIds[3], P::kOutIds[0], P::kOutIds[1], P::kFlamIds[4]})
+				set(p, id, 1.0f);
+			set(p, P::kFlamIds[1], 0.5f);
+		}
 	if (off)
 		p.setPower(false);
+	{
+		juce::AudioBuffer<float> b(p.getTotalNumOutputChannels(), 512);
+		juce::MidiBuffer none;
+		p.processBlock(b, none);
+	}
 	run(p, ph, 0.1, 48000);
 	if (standalone) { // a state from a DAW with SYNC on, loaded in the app
 		set(p, "sync", 1.0f);
@@ -1062,6 +1265,7 @@ int main(int argc, char **argv)
 		std::printf("\n(no ROM at %s: the sequencer checks skipped)\n", TR606_ROM_PATH);
 	serviceChecks(rate);
 	standaloneChecks(rate);
+	forkChecks(rate);
 	stress(rate);
 	std::printf("\n%s: %d failure%s\n", g_failures ? "FAILED" : "passed", g_failures, g_failures == 1 ? "" : "s");
 	return g_failures ? 1 : 0;

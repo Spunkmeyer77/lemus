@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MixStrip.h"
 #include "PluginProcessor.h"
 #include "host/PanelFrame.h"
 
@@ -23,7 +24,9 @@ public:
 	static constexpr float kPanelW = 300.0f, kPanelH = 144.36f;
 	static constexpr int kPanelHeight = 578;
 	static constexpr int kBarHeight = 40;
-	static constexpr int kWidth = 1200, kHeight = kPanelHeight + kBarHeight;
+	static constexpr int kStripHeight = MixStrip::kHeight; // TR-6oh6: the drums' strip, between the panel and the bar
+	static constexpr int kBarTop = kPanelHeight + kStripHeight;
+	static constexpr int kWidth = 1200, kHeight = kBarTop + kBarHeight;
 
 	explicit HardwareView(TR606Processor &);
 	~HardwareView() override;
@@ -40,6 +43,9 @@ public:
 	bool keyPressed(const juce::KeyPress &) override;
 	bool keyStateChanged(bool isKeyDown) override;
 	void focusLost(FocusChangeType) override;
+
+	// A level knob at another size and place (px): the strip's.
+	static void drawSmallKnob(juce::Graphics &, juce::Point<float> centre, float diameter, float value, bool hover);
 
 	// One element of the panel (docs/panel.json): its type, id, the parameter it moves, its box in
 	// panel millimetres and everything else as the JSON has it.
@@ -134,7 +140,8 @@ private:
 	float m_dragStartValue = 0;
 	juce::Point<float> m_dragStart;
 	lemus::panel::Keys m_held; // by element: the keys held by the mouse and the computer keyboard
-	lemus::panel::Bar m_bar{kWidth, kPanelHeight, kBarHeight};
+	lemus::panel::Bar m_bar{kWidth, kBarTop, kBarHeight};
+	MixStrip m_strip;
 	int m_barSync = -1, m_barService = -1;
 	bool m_showHelp = false;
 

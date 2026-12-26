@@ -69,7 +69,11 @@ juce_add_binary_data(lemus_tr606_fonts HEADER_NAME TR606Fonts.h NAMESPACE TR606F
 juce_add_binary_data(lemus_tr606_panel HEADER_NAME TR606Panel.h NAMESPACE TR606Panel SOURCES ${TR606_DIR}/docs/panel.json
   ${TR606_DIR}/docs/boards.json)
 
+juce_add_binary_data(lemus_tr606_brand HEADER_NAME TR606Brand.h NAMESPACE TR606Brand SOURCES
+  ${TR606_DIR}/brand/tl_icon_white.svg ${TR606_DIR}/brand/tl_wordmark_white.svg)
+
 set(TR606_PLUGIN_SOURCES
+  ${TR606_DIR}/plugin/MixStrip.cpp
   ${TR606_DIR}/plugin/PluginProcessor.cpp
   ${TR606_DIR}/plugin/PluginEditor.cpp
   ${TR606_DIR}/plugin/HardwareView.cpp
@@ -80,12 +84,19 @@ set(TR606_PLUGIN_INCLUDES ${TR606_DIR}/plugin ${LEMUS_ROOT_DIR} ${LEMUS_MACHINES
 set_source_files_properties(${TR606_PLUGIN_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${TR606_PLUGIN_INCLUDES}")
 
 lemus_machine(tr606 instrument)
-lemus_plugin(tr606 NAME "ro-drums-606" CODE R606 VERSION 0.1.4 STAGE beta STANDALONE
-  DESCRIPTION "Emulation of the Roland TR-606 Drumatix. Not affiliated with Roland.")
+# Transistor Labs fork: TR-6oh6, the ro-drums-606 engine with outputs, mutes, solos and flams, and less
+# CPU. Its own company, code and bundle id, so it installs beside Lemus's.
+lemus_plugin(tr606 NAME "TR-6oh6" CODE T6oh VERSION 0.1.0 STAGE beta STANDALONE
+  COMPANY "Transistor Labs" MANUFACTURER Trlb BUNDLE "com.transistorlabs.tr6oh6" ARTWORK "ro-drums-606"
+  DESCRIPTION "Drum machine based on the Lemus TR-606 emulation. Not affiliated with Roland.")
 function(lemus_add_tr606 target)
   target_sources(${target} PRIVATE ${TR606_DIR}/tr606.cpp ${TR606_PLUGIN_SOURCES})
-  target_link_libraries(${target} PRIVATE lemus_tr606core lemus_tr606_fonts lemus_tr606_panel)
+  target_link_libraries(${target} PRIVATE lemus_tr606core lemus_tr606_fonts lemus_tr606_panel lemus_tr606_brand)
 endfunction()
+
+# The strip shows the plugin's name and version, in the tools too (plugins have JUCE's own).
+set_property(SOURCE ${TR606_DIR}/plugin/MixStrip.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  TR6OH6_NAME="${LEMUS_PLUGIN_tr606_NAME}" TR6OH6_VERSION="${LEMUS_PLUGIN_tr606_VERSION}")
 
 # Headless tools built on the plugin's processor: the plugin test, the CPU bench and golden renders,
 # the controls' extremes.
@@ -94,6 +105,6 @@ foreach(tool plugintest bench corners)
   target_sources(tr606${tool} PRIVATE ${TR606_DIR}/tools/${tool}/main.cpp ${TR606_PLUGIN_SOURCES})
   target_include_directories(tr606${tool} PRIVATE ${TR606_PLUGIN_INCLUDES})
   target_compile_definitions(tr606${tool} PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 TR606_ROM_PATH="${TR606_ROM_PATH}")
-  target_link_libraries(tr606${tool} PRIVATE lemus_tr606core lemus_tr606_fonts lemus_tr606_panel
+  target_link_libraries(tr606${tool} PRIVATE lemus_tr606core lemus_tr606_fonts lemus_tr606_panel lemus_tr606_brand
     juce::juce_audio_utils juce::juce_audio_processors juce::juce_audio_formats juce::juce_recommended_config_flags)
 endforeach()
